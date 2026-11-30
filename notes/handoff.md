@@ -1124,7 +1124,7 @@ asset renders and the brand book PDF all stopped, and 26 tests failed.
   stdout for `--dump-dom`. A file left by an earlier render does not count. Any other exit still
   fails and still gets its retry.
 - The three calls that ran Chrome directly (logogen's minimum-size measure, logoboard's frame
-  probe, productbrand's still) and four tests that did the same now go through `runChrome`, with
+  probe, productbrand's still) and five tests that did the same now go through `runChrome`, with
   their old timeout and buffer and no retry.
 - `tests/chrometeardown.test.mjs` covers it with a fake browser: written output passes, missing or
   stale output fails, exit 2 without the watchdog line fails, another exit code fails.
