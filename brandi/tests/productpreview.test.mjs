@@ -2,8 +2,6 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -11,8 +9,6 @@ import { pathToFileURL } from 'node:url';
 import { artboard } from '../scripts/canvas.mjs';
 import * as P from '../scripts/preview.mjs';
 import { ensurePageReact, PAGE_REACT, sha256, cacheDir } from '../scripts/pagereact.mjs';
-
-const run = promisify(execFile);
 
 describe('a board that needs a runtime is previewed with one', () => {
   const mounted = artboard({
@@ -88,7 +84,7 @@ describe('the shim renders a mounted board in a real browser', async () => {
       assert.equal(res.runtime, true);
       // No --allow-file-access-from-files: the detector's browser runs without it, so a placed board has
       // to arrive inside the preview rather than be read from beside it.
-      const { stdout } = await run(chrome, ['--headless=new', '--disable-gpu', '--virtual-time-budget=4000', '--dump-dom', pathToFileURL(res.html).href], { timeout: 60000 });
+      const { stdout } = await P.runChrome(chrome, ['--headless=new', '--disable-gpu', '--virtual-time-budget=4000', '--dump-dom', pathToFileURL(res.html).href], { timeout: 60000, retries: 0 });
       return stdout;
     };
     const light = await dump('Board.dc.html');
@@ -119,7 +115,7 @@ describe('the shim renders a mounted board in a real browser', async () => {
       logic: 'renderVals() { return { count: 3, booking: null, rows: [{ label: "one" }] }; }',
     }));
     const res = await P.previewArtboard(path.join(dir, 'Main.dc.html'), { outDir: path.join(dir, 'out'), png: false });
-    const { stdout } = await run(chrome, ['--headless=new', '--disable-gpu', '--virtual-time-budget=4000', '--dump-dom', pathToFileURL(res.html).href], { timeout: 60000 });
+    const { stdout } = await P.runChrome(chrome, ['--headless=new', '--disable-gpu', '--virtual-time-budget=4000', '--dump-dom', pathToFileURL(res.html).href], { timeout: 60000, retries: 0 });
     assert.match(stdout, /data-dc-ready="1"/);
     assert.match(stdout, /<b>Ready<\/b>/, "the imported board's hole reads the prop it was given");
     assert.deepEqual((/data-dc-unfilled="([^"]*)"/.exec(stdout)?.[1] ?? '').split(' ').sort(), ['dismiss', 'missing.note', 'noop'], 'a mounted board\'s prop is checked as an element\'s attribute is');
@@ -130,7 +126,7 @@ describe('the shim renders a mounted board in a real browser', async () => {
     const dir = await mkdtemp(path.join(os.tmpdir(), 'brandi-shim-'));
     await writeFile(path.join(dir, 'Main.dc.html'), artboard({ name: 'Main', body: '<x-import component-from-global-scope="Nobody.Here"></x-import>' }));
     const res = await P.previewArtboard(path.join(dir, 'Main.dc.html'), { outDir: dir, png: false });
-    const { stdout } = await run(chrome, ['--headless=new', '--disable-gpu', '--virtual-time-budget=3000', '--dump-dom', pathToFileURL(res.html).href], { timeout: 60000 });
+    const { stdout } = await P.runChrome(chrome, ['--headless=new', '--disable-gpu', '--virtual-time-budget=3000', '--dump-dom', pathToFileURL(res.html).href], { timeout: 60000, retries: 0 });
     assert.match(stdout, /data-dc-missing="Nobody\.Here"/);
     assert.match(stdout, /No component at Nobody\.Here/);
     await rm(dir, { recursive: true, force: true });

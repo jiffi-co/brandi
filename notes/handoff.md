@@ -1113,6 +1113,27 @@ logocolour's palette-move test, at its 120-second timeout. Alone it takes 43 to 
 this release and 1.22.0, nearly all of it in `brandi assets`, so under a parallel suite it can run
 out of time. It passes on its own, and so does its whole file, 68 of 68.
 
+## v1.23.1: Chrome 156 exits 2 after a good render
+
+Chrome 156.0.8078.80 (3 November 2026) writes the screenshot, PDF or DOM, then exits 2 with
+"Teardown watchdog expired". brandi read that as a failure, so logo sheets, previews, logo audits,
+asset renders and the brand book PDF all stopped, and 26 tests failed.
+
+- `runChrome` treats that exit as success only when the watchdog line is on stderr and this run
+  wrote the output: a `--screenshot` or `--print-to-pdf` file newer than before the run, or DOM on
+  stdout for `--dump-dom`. A file left by an earlier render does not count. Any other exit still
+  fails and still gets its retry.
+- The three calls that ran Chrome directly (logogen's minimum-size measure, logoboard's frame
+  probe, productbrand's still) and four tests that did the same now go through `runChrome`, with
+  their old timeout and buffer and no retry.
+- `tests/chrometeardown.test.mjs` covers it with a fake browser: written output passes, missing or
+  stale output fails, exit 2 without the watchdog line fails, another exit code fails.
+
+### Status
+
+The full suite runs 2,358 tests. Run together on this machine, the slow logocolour and regressions
+tests can still hit their 120-second timeouts, as on 1.23.0. Alone, both files pass, 231 of 231.
+
 ## If more work is wanted
 
 Nothing is outstanding. Ideas, not obligations:

@@ -8,18 +8,14 @@
  * logo drawn, the stand-in carries the brand's name, and the file says it is not the brand's logo.
  */
 
-import { execFile } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { promisify } from 'node:util';
 
 import { inkBounds, viewBox } from './svg.mjs';
-import { findChrome } from './preview.mjs';
+import { findChrome, runChrome } from './preview.mjs';
 import { toOklch } from './color.mjs';
-
-const run = promisify(execFile);
 
 export const RENDITIONS = ['full', 'full-on-dark', 'full-ink', 'symbol', 'symbol-on-dark', 'symbol-ink'];
 export const CHARACTER_STATES = ['welcome', 'working', 'done', 'caught-up', 'needs-person', 'nothing-found', 'could-not-load', 'help'];
@@ -298,7 +294,7 @@ i.decode().then(() => {
   i.remove();
 });
 </script></body>`);
-    const { stdout } = await run(chrome, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--virtual-time-budget=10000', '--dump-dom', pathToFileURL(page).href], { timeout: 60000, maxBuffer: 64 * 1024 * 1024 });
+    const { stdout } = await runChrome(chrome, ['--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check', '--virtual-time-budget=10000', '--dump-dom', pathToFileURL(page).href], { timeout: 60000, retries: 0, maxBuffer: 64 * 1024 * 1024 });
     return /data-still="(data:image\/webp;base64,[^"]+)"/.exec(stdout)?.[1] ?? null;
   } catch {
     return null;
