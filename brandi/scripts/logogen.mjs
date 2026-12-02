@@ -34,7 +34,7 @@ import { textToSvg, glyphForCodePoint, glyphPath } from './font.mjs';
 import { svgChildren, monochromeSvg } from './assets.mjs';
 import { toGrey, decodePng, minFeatureWidth } from './png.mjs';
 import { renderBatch, tighten } from './logoaudit.mjs';
-import { findChrome } from './preview.mjs';
+import { findChrome, runChrome } from './preview.mjs';
 
 /**
  * The date where the person is, not where the server thinks it is.
@@ -446,10 +446,7 @@ async function measureWhite(master, size, chrome) {
   const { writeFile, mkdir, rm, readFile } = await import('node:fs/promises');
   const path = (await import('node:path')).default;
   const os = (await import('node:os')).default;
-  const { execFile } = await import('node:child_process');
-  const { promisify } = await import('node:util');
   const { pathToFileURL } = await import('node:url');
-  const run = promisify(execFile);
 
   const svg = tighten(master);
   const uri = `data:image/svg+xml;base64,${Buffer.from(svg, 'utf8').toString('base64')}`;
@@ -460,11 +457,11 @@ async function measureWhite(master, size, chrome) {
     const htmlPath = path.join(dir, 'm.html');
     const pngPath = path.join(dir, 'm.png');
     await writeFile(htmlPath, html);
-    await run(chrome, [
+    await runChrome(chrome, [
       '--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run',
       '--no-default-browser-check', '--force-device-scale-factor=1', '--virtual-time-budget=4000',
       `--window-size=${size},${size}`, `--screenshot=${pngPath}`, pathToFileURL(htmlPath).href,
-    ], { timeout: 60000 });
+    ], { timeout: 60000, retries: 0 });
     const grey = toGrey(decodePng(await readFile(pngPath)));
 
     // The white outside the mark is not a gap, so the measurement is taken

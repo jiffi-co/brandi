@@ -16,8 +16,6 @@ import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { deflateSync } from 'node:zlib';
 import { mkdtemp, rm, writeFile, readFile } from 'node:fs/promises';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
@@ -26,7 +24,7 @@ import {
   decodePng, encodePng, toGrey, inkCoverage, countRegions,
   minFeatureWidth, dHash, hamming, boundingBox,
 } from '../scripts/png.mjs';
-import { findChrome } from '../scripts/preview.mjs';
+import { findChrome, runChrome } from '../scripts/preview.mjs';
 
 // ---------------------------------------------------------------------------
 // Building PNGs by hand, so the decoder is never tested against its own output
@@ -769,20 +767,19 @@ describe('real headless Chrome output', () => {
   before(async () => {
     if (!chrome) return;
     dir = await mkdtemp(path.join(tmpdir(), 'brandi-png-'));
-    const run = promisify(execFile);
     for (const [stem, size, background] of [['big', 64, 'transparent'], ['small', 16, '#ffffff']]) {
       const html = path.join(dir, `${stem}.html`);
       await writeFile(html, `<!doctype html><meta charset="utf-8">
 <style>html,body{margin:0;padding:0;width:${size}px;height:${size}px;background:${background}}
 svg{display:block;width:${size}px;height:${size}px}</style>${MARK}`);
       const png = path.join(dir, `${stem}.png`);
-      await run(chrome, [
+      await runChrome(chrome, [
         '--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run',
         '--no-default-browser-check', '--force-device-scale-factor=1',
         '--default-background-color=00000000', '--virtual-time-budget=1000',
         `--window-size=${size},${size}`, `--screenshot=${png}`,
         pathToFileURL(html).href,
-      ], { timeout: 45000 });
+      ], { timeout: 45000, retries: 0 });
       shots.set(stem, await readFile(png));
     }
   });

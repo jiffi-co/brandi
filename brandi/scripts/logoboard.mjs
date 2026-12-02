@@ -26,8 +26,6 @@
 import { writeFile, mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
 
 import { artboard, FRAMES } from './canvas.mjs';
@@ -35,9 +33,7 @@ import { monochromeSvg } from './assets.mjs';
 import { greyscaleSvg, greyOf, groundsOf } from './logocolour.mjs';
 import { relativeLuminance } from './color.mjs';
 import { inkBounds, viewBox, parseXml, walk } from './svg.mjs';
-import { findChrome } from './preview.mjs';
-
-const run = promisify(execFile);
+import { findChrome, runChrome } from './preview.mjs';
 
 /** The phrase `brandi check` looks for so it does not audit its own output. */
 const GENERATED = 'generated from the resolved system';
@@ -723,12 +719,12 @@ ${sections}
   try {
     const file = path.join(dir, 'probe.html');
     await writeFile(file, html);
-    const { stdout } = await run(chrome, [
+    const { stdout } = await runChrome(chrome, [
       '--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run',
       '--no-default-browser-check', '--force-device-scale-factor=1',
       '--virtual-time-budget=4000', '--window-size=1600,4000',
       '--dump-dom', pathToFileURL(file).href,
-    ], { timeout, maxBuffer: 32 * 1024 * 1024 });
+    ], { timeout, retries: 0, maxBuffer: 32 * 1024 * 1024 });
 
     const found = /HEIGHTS\[([^\]]*)\]/.exec(stdout);
     if (!found) return boards;
