@@ -1131,7 +1131,7 @@ asset renders and the brand book PDF all stopped, and 26 tests failed.
 
 ### Status
 
-The full suite runs 2,358 tests. Run together on this machine, the slow logocolour and regressions
+The full suite runs 2,364 tests. Run together on this machine, the slow logocolour and regressions
 tests can still hit their 120-second timeouts, as on 1.23.0. Alone, both files pass, 231 of 231.
 
 ## If more work is wanted
