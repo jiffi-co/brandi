@@ -29,7 +29,7 @@
  */
 
 import { readFile, writeFile, mkdir, readdir, rm } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import path from 'node:path';
@@ -195,13 +195,23 @@ export async function manifestFrames(dir) {
  * took 46 and was killed at the 45 second timeout. The timeout is now long
  * enough for a slow machine, and a process that is killed or crashes gets one
  * more go before the failure is reported.
+ *
+ * Chrome 156.0.8078.80 finishes the page, writes the screenshot, PDF or DOM,
+ * then exits 2 with "Teardown watchdog expired" on its way out. That exit is
+ * not a failure when this run wrote the output, so it is passed through as
+ * success. A file left by an earlier render does not count.
  */
-export async function runChrome(chrome, args, { timeout = 90000, retries = 1 } = {}) {
+export async function runChrome(chrome, args, { timeout = 90000, retries = 1, ...options } = {}) {
+  const out = args.map((a) => /^--(?:screenshot|print-to-pdf)=(.+)$/.exec(a)?.[1]).find(Boolean);
+  const written = () => (out && existsSync(out) ? statSync(out).mtimeMs : -1);
   let last;
   for (let attempt = 0; attempt <= retries; attempt++) {
+    const before = written();
     try {
-      return await run(chrome, args, { timeout });
+      return await run(chrome, args, { timeout, ...options });
     } catch (e) {
+      const tornDown = e.code === 2 && !e.killed && /Teardown watchdog expired/.test(e.stderr ?? '');
+      if (tornDown && (out ? written() > before : Boolean(e.stdout))) return { stdout: e.stdout, stderr: e.stderr };
       last = e;
     }
   }

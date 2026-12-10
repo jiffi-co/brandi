@@ -7,7 +7,7 @@ import { validateArtboard, BANNED_FONTS } from '../scripts/canvas.mjs';
 import { buildSystem, resolveToken } from '../scripts/system.mjs';
 import { systemInputFromBrand } from '../scripts/brandfile.mjs';
 import { contrastRatio } from '../scripts/color.mjs';
-import { findChrome, toPreviewHtml } from '../scripts/preview.mjs';
+import { findChrome, runChrome, toPreviewHtml } from '../scripts/preview.mjs';
 
 const FIXTURE = path.join(import.meta.dirname, 'fixtures', 'muddy-paws.json');
 
@@ -363,20 +363,17 @@ describe('wordmark and construction sheet', () => {
   test('renders inside its frame in a real browser', { skip: findChrome() ? false : 'no headless browser on this machine' }, async () => {
     const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
     const { tmpdir } = await import('node:os');
-    const { execFile } = await import('node:child_process');
-    const { promisify } = await import('node:util');
     const { pathToFileURL } = await import('node:url');
-    const run = promisify(execFile);
     const dir = await mkdtemp(path.join(tmpdir(), 'brandi-logo-sheet-'));
     try {
       const file = path.join(dir, 'Logo.preview.html');
       const measured = toPreviewHtml(src, { width: 1200 }).replace('</body>',
         '<script>addEventListener("load",()=>document.body.setAttribute("data-h",String(Math.ceil(document.querySelector("x-dc").getBoundingClientRect().height))))</script></body>');
       await writeFile(file, measured);
-      const { stdout } = await run(findChrome(), [
+      const { stdout } = await runChrome(findChrome(), [
         '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
         '--virtual-time-budget=4000', '--window-size=1200,800', '--dump-dom', pathToFileURL(file).href,
-      ], { timeout: 45000, maxBuffer: 64 * 1024 * 1024 });
+      ], { timeout: 45000, retries: 0, maxBuffer: 64 * 1024 * 1024 });
       const height = Number(/data-h="(\d+)"/.exec(stdout)?.[1]);
       assert.ok(height > 2000, `the sheet measured ${height}px, which is not a real render`);
       assert.ok(height <= A.logoSheetHeight(), `the sheet is ${height}px tall inside a ${A.logoSheetHeight()}px frame`);
