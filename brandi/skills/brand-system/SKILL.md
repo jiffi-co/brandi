@@ -450,7 +450,8 @@ their own pages, each labelled as generated with the model and the approver, and
 carries the files at full size.
 
 Then tell the user, in a few plain sentences: what was decided, what is still open, and where the
-files are. Point at the companion skill and say what it does.
+files are. Point at the companion skill and say what it does. Screens and products built on the
+brand go to `product-system`, and to the design-master skill when it is installed.
 
 ## Publishing a canvas
 
