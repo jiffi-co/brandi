@@ -534,7 +534,9 @@ function chartSeries(system, themes, avoid, { lead = [], assistantHueAllowed = f
     const h = safeHue(toOklch(c).h);
     if (!barred(c) && palette.length < SERIES_COUNT && palette.every((p) => hueGap(safeHue(toOklch(p).h), h) >= 25)) palette.push(c);
   }
-  for (const c of generated) if (!barred(c) && palette.length < SERIES_COUNT && !palette.includes(c)) palette.push(c);
+  // The fill-in keeps clear of the leads: a lead is the brand's own, and a sixth series a few degrees from it reads as it.
+  const clearOfLeads = (c) => lead.every((l) => hueGap(safeHue(toOklch(l).h), safeHue(toOklch(c).h)) >= 20);
+  for (const c of generated) if (!barred(c) && clearOfLeads(c) && palette.length < SERIES_COUNT && !palette.includes(c)) palette.push(c);
   // Two candidates can solve to one colour in either theme; the next candidate takes the slot in both instead. Last
   // come spares a twelfth of the circle apart, past the colour-vision-safe set: the audit reports any neighbours they
   // leave hard to tell apart, which beats a chart with two series in one colour. Those 25 degrees clear of the hues
@@ -542,7 +544,9 @@ function chartSeries(system, themes, avoid, { lead = [], assistantHueAllowed = f
   const baseHue = safeHue(toOklch(seed).h);
   const spares = Array.from({ length: 12 }, (_, k) => oklchToHex(gamutMapOklch({ L: 0.56, C: 0.13, h: (baseHue + 15 + k * 30) % 360 })));
   const spaced = (c) => palette.every((p) => hueGap(safeHue(toOklch(p).h), safeHue(toOklch(c).h)) >= 25);
-  const candidates = [...new Set([...palette, ...generated, ...spares.filter(spaced), ...spares])].filter((c) => !barred(c));
+  // Hues 25 degrees or more clear of every colour already taken come first, so a sixth series never sits on a lead.
+  const rest = [...new Set([...generated, ...spares.filter(spaced), ...spares])].filter((c) => !palette.includes(c));
+  const candidates = [...new Set([...palette, ...rest.filter(spaced), ...rest.filter((c) => !spaced(c))])].filter((c) => !barred(c));
   const solveIn = (m, role, c) => {
     const { values: v, notes } = themes[m];
     const r = solveForContrast(c, [v.surface, v['surface-subtle']], FLOORS['non-text']);

@@ -347,6 +347,7 @@ describe('brand rules the tokens keep', () => {
     const gap = (a, b) => { const d = Math.abs(toOklch(a).h - toOklch(b).h); return Math.min(d, 360 - d); };
     assert.ok(gap(P.resolveColour(t, 'series-1', 'light'), lead[0]) < 12, 'series 1 is the lead violet in light');
     assert.ok(gap(P.resolveColour(t, 'series-2', 'light'), lead[1]) < 40, 'series 2 follows the second lead');
+    for (let i = 3; i <= 6; i += 1) assert.ok(gap(P.resolveColour(t, `series-${i}`, 'light'), lead[0]) >= 20, `series ${i} sits clear of the leading violet`);
   });
 
   test('a display face set only in capitals takes them in the title styles, and nowhere else', () => {
