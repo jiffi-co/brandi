@@ -3092,7 +3092,7 @@
   {
    "id": "L168",
    "broke": "A brand whose headings are Medium had no way to say so: the generator fixed every heading and figure at 700, so every product built from it set bold headings the brand's guidelines forbid.",
-   "trait": null,
+   "trait": "medium-headings",
    "guards": [
     {
      "kind": "test",
@@ -3124,7 +3124,7 @@
   {
    "id": "L170",
    "broke": "A brand that sets its small labels and eyebrows in a face of their own had no way to say so, so the generator dropped the face and every product set its eyebrows in the body face.",
-   "trait": null,
+   "trait": "medium-headings",
    "guards": [
     {
      "kind": "test",
@@ -3135,6 +3135,22 @@
    "teaches": {
     "file": "skills/product-system/references/02-brand-to-product.md",
     "heading": "Where the decisions live"
+   }
+  },
+  {
+   "id": "L171",
+   "broke": "The MetricCard hero check expected the hero's label at a weight of 700 or more, so a brand whose headings are Medium failed a component that was right: the hero still led its row by colour.",
+   "trait": "medium-headings",
+   "guards": [
+    {
+     "kind": "check",
+     "component": "MetricCard",
+     "name": "The hero leads its row with a bolder label and a wider trend, its figure on the others' line"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/05-components.md",
+    "heading": "MetricCard"
    }
   }
  ]
