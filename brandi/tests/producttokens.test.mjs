@@ -332,6 +332,23 @@ describe('brand rules the tokens keep', () => {
     assert.deepEqual(P.buildProductTokens(accented, {}).meta.avoidTags, [], 'with nothing barred, every tag is in the draw');
   });
 
+  test('a brand whose headings are Medium says so, and every heading and figure takes the weight', () => {
+    const weights = (t) => Object.fromEntries(t.type.groups.flatMap((g) => g.styles).map((s) => [s.name, s.fontWeight]));
+    const medium = weights(P.buildProductTokens(system, { headingWeight: 500 }));
+    for (const n of ['heading-lg', 'heading', 'heading-sm', 'kpi', 'kpi-sm']) assert.equal(medium[n], 500, n);
+    assert.equal(medium.eyebrow, 700, 'a label style keeps its own weight');
+    const kit = weights(P.buildProductTokens(system, {}));
+    for (const n of ['heading-lg', 'heading', 'heading-sm', 'kpi', 'kpi-sm']) assert.equal(kit[n], 700, `${n} is the kit's 700 when nothing is said`);
+  });
+
+  test('a brand with no assistant on screen may lead its chart with its own violet, and name the first series', () => {
+    const lead = ['#9B52FA', '#201E4E'];
+    const t = P.buildProductTokens(system, { charts: { lead, assistantHueAllowed: true } });
+    const gap = (a, b) => { const d = Math.abs(toOklch(a).h - toOklch(b).h); return Math.min(d, 360 - d); };
+    assert.ok(gap(P.resolveColour(t, 'series-1', 'light'), lead[0]) < 12, 'series 1 is the lead violet in light');
+    assert.ok(gap(P.resolveColour(t, 'series-2', 'light'), lead[1]) < 40, 'series 2 follows the second lead');
+  });
+
   test('a display face set only in capitals takes them in the title styles, and nowhere else', () => {
     const caps = P.buildProductTokens(system, { displayCase: 'upper' });
     const styles = caps.type.groups.flatMap((g) => g.styles);

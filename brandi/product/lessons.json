@@ -188,7 +188,7 @@
    ],
    "teaches": {
     "file": "skills/product-system/references/05-components.md",
-    "heading": "Phone top bar · to build, not yet proven"
+    "heading": "Phone top bar \u00b7 to build, not yet proven"
    }
   },
   {
@@ -493,7 +493,7 @@
    ],
    "teaches": {
     "file": "skills/product-system/references/05-components.md",
-    "heading": "Email kit · to build, not yet proven"
+    "heading": "Email kit \u00b7 to build, not yet proven"
    }
   },
   {
@@ -853,7 +853,7 @@
    ],
    "teaches": {
     "file": "skills/product-system/references/05-components.md",
-    "heading": "Date, time and range pickers · to build, not yet proven"
+    "heading": "Date, time and range pickers \u00b7 to build, not yet proven"
    }
   },
   {
@@ -869,7 +869,7 @@
    ],
    "teaches": {
     "file": "skills/product-system/references/05-components.md",
-    "heading": "Notification centre · to build, not yet proven"
+    "heading": "Notification centre \u00b7 to build, not yet proven"
    }
   },
   {
@@ -1526,7 +1526,7 @@
   },
   {
    "id": "L83",
-   "broke": "Once Main listed every section, a canvas of 13 sections failed the detector: one 4px gap between each link and its note was 13 of the board's 15 spacings. The same board read \"Console\" six times, because module notes were written \"Console · Orders (...)\", and \"1 components in 1 groups\" on a small kit.",
+   "broke": "Once Main listed every section, a canvas of 13 sections failed the detector: one 4px gap between each link and its note was 13 of the board's 15 spacings. The same board read \"Console\" six times, because module notes were written \"Console \u00b7 Orders (...)\", and \"1 components in 1 groups\" on a small kit.",
    "trait": null,
    "guards": [
     {
@@ -2491,7 +2491,7 @@
    ],
    "teaches": {
     "file": "skills/product-system/references/10-ai-catalogue.md",
-    "heading": "4.3 · AI-drafted marker"
+    "heading": "4.3 \u00b7 AI-drafted marker"
    }
   },
   {
@@ -2820,7 +2820,7 @@
    ],
    "teaches": {
     "file": "skills/product-system/references/05-components.md",
-    "heading": "Phone top bar · to build, not yet proven"
+    "heading": "Phone top bar \u00b7 to build, not yet proven"
    }
   },
   {
@@ -2937,7 +2937,7 @@
    ],
    "teaches": {
     "file": "skills/product-system/references/10-ai-catalogue.md",
-    "heading": "4.3 · AI-drafted marker"
+    "heading": "4.3 \u00b7 AI-drafted marker"
    }
   },
   {
@@ -3038,7 +3038,7 @@
    ],
    "teaches": {
     "file": "skills/product-system/references/05-components.md",
-    "heading": "Email kit · to build, not yet proven"
+    "heading": "Email kit \u00b7 to build, not yet proven"
    }
   },
   {
@@ -3087,6 +3087,38 @@
    "teaches": {
     "file": "skills/product-system/references/06-canvas.md",
     "heading": "8. Publishing"
+   }
+  },
+  {
+   "id": "L168",
+   "broke": "A brand whose headings are Medium had no way to say so: the generator fixed every heading and figure at 700, so every product built from it set bold headings the brand's guidelines forbid.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "test",
+     "file": "tests/producttokens.test.mjs",
+     "name": "a brand whose headings are Medium says so, and every heading and figure takes the weight"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/02-brand-to-product.md",
+    "heading": "Where the decisions live"
+   }
+  },
+  {
+   "id": "L169",
+   "broke": "A brand whose own colour sits on the assistant's violet, and whose product has no assistant on screen, could not lead its chart with that colour: the generator barred the hue from every series with no way to lift the bar or to name the leading colours.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "test",
+     "file": "tests/producttokens.test.mjs",
+     "name": "a brand with no assistant on screen may lead its chart with its own violet, and name the first series"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/02-brand-to-product.md",
+    "heading": "Where the decisions live"
    }
   }
  ]

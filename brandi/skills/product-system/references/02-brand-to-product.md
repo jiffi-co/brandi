@@ -24,6 +24,9 @@ The roles go in `product/product.json`, which `$A product tokens` reads:
 | `roles.rail` | A signature navigation surface | None: the rail is a quiet surface |
 | `directions` | Roles a concept board moves, for the person to pick from: `[{ "name", "roles", "note" }]`, each solved and audited as the system with its roles over these, and drawn by a class (`06-canvas.md`, Directions) | None |
 | `displayForTitles` | Whether the display face sets page titles | `true` |
+| `headingWeight` | The weight of every heading and figure style (`heading-lg`, `heading`, `heading-sm`, `kpi`, `kpi-sm`, and titles when the display face is the body face), when the brand's guidelines say its headings are not bold (Medium is 500) | 700 |
+| `charts.lead` | The colours that lead the chart, in order, as hexes or the brand's colour names: the brand's own purple and royal, say. They take series 1, 2 and so on, each solved to 3:1 in both themes | The brand colour's generated palette |
+| `charts.assistantHueAllowed` | `true` when the product has no assistant on screen, so the assistant's violet is not reserved and a series may sit on it | `false`: no series within 25 degrees of the violet |
 | `displayCase` | `"upper"` when the brand only ever sets its display face in capitals: the hero, display and title styles take capitals, tracked open a little | Unset: the face's own case |
 | `time` | How the brand writes a time, `{ "minutes": ":" or ".", "onTheHour": "keep" or "drop", "space": true or false }`. "11am to 10.30pm" is `{ ".", "drop", false }`. Every time the system writes follows it | 9:30 am: minutes kept, a space before am or pm |
 | `charts.avoid` | Colours the brand keeps off one theme's grounds, `{ "light": [...], "dark": [...] }`: no chart series takes them or their hue, in either theme, since a series keeps its hue in both | None |

@@ -515,7 +515,7 @@ function themeValues(system, mode, roles, ai, brandInk) {
  * degrees of the assistant's violet, the gap the series keep from each other, where a chart line read as
  * something the assistant made. The audit reports neighbours that collapse under a colour-vision deficiency.
  */
-function chartSeries(system, themes, avoid) {
+function chartSeries(system, themes, avoid, { lead = [], assistantHueAllowed = false } = {}) {
   const modes = Object.keys(themes);
   const seed = hexOf(system.palettes.brand.light.steps[8]);
   // More candidates than slots, so a palette short of distinct hues never wraps around.
@@ -524,9 +524,12 @@ function chartSeries(system, themes, avoid) {
   const accentSeeds = Object.keys(system.palettes).filter((k) => /^accent\d+$/.test(k))
     .map((k) => hexOf(system.palettes[k].light.steps[8]));
   const aiColours = modes.flatMap((m) => [themes[m].values.ai, themes[m].values['ai-solid']]);
-  const keptOff = [...avoid, ...aiColours].map((c) => safeHue(toOklch(c).h));
+  const keptOff = [...avoid, ...(assistantHueAllowed ? [] : aiColours)].map((c) => safeHue(toOklch(c).h));
   const barred = (c) => keptOff.some((h) => hueGap(h, safeHue(toOklch(c).h)) < 25);
   const palette = [];
+  // charts.lead: colours the brand wants first in the chart, in order (its purple and royal, say). They go in as given,
+  // then the rest fill in, skipping any hue too near a lead.
+  for (const c of lead) if (palette.length < SERIES_COUNT && !palette.includes(c)) palette.push(c);
   for (const c of [generated[0], ...accentSeeds, ...generated.slice(1)]) {
     const h = safeHue(toOklch(c).h);
     if (!barred(c) && palette.length < SERIES_COUNT && palette.every((p) => hueGap(safeHue(toOklch(p).h), h) >= 25)) palette.push(c);
@@ -674,12 +677,15 @@ function contrastFor(name, { railDecided }) {
 }
 
 /** The type styles a working screen needs, sized for density rather than reading. */
-function typeGroups({ displayForTitles, displayCase = null, oneFamily = false }) {
+function typeGroups({ displayForTitles, displayCase = null, oneFamily = false, headingWeight = null }) {
+  // A brand whose headings are not bold (Medium 500, say) names the weight in product.json's headingWeight; every heading
+  // and figure style takes it. The default stays the kit's 700.
+  const hw = headingWeight ?? 700;
   // A display face sets titles at its own 400. A brand whose display face is its body face has no display
   // weight to keep, so its titles take the headings' 700: at 400 a proof run's every title read Regular.
   const display = displayForTitles
-    ? { family: 'display', fontWeight: oneFamily ? 700 : 400 }
-    : { family: 'sans', fontWeight: 700 };
+    ? { family: 'display', fontWeight: oneFamily ? hw : 400 }
+    : { family: 'sans', fontWeight: hw };
   // A display face the brand only ever sets in capitals is set in capitals here too, opened up a little,
   // because capitals set at a lower-case face's tight tracking crowd.
   const caps = displayForTitles && displayCase === 'upper';
@@ -702,11 +708,11 @@ function typeGroups({ displayForTitles, displayCase = null, oneFamily = false })
       family: 'sans',
       note: 'Body 14/20 is the default at every width, phones included: interface text is labels, rows and values, not reading. Reading text is body-lg.',
       styles: [
-        { name: 'heading-lg', fontSize: '20px', lineHeight: '28px', fontWeight: 700, letterSpacing: '-0.01em', usage: 'Dialog and section headings.' },
-        { name: 'heading', fontSize: '16px', lineHeight: '24px', fontWeight: 700, letterSpacing: '-0.01em', usage: 'Card headings.' },
-        { name: 'heading-sm', fontSize: '14px', lineHeight: '20px', fontWeight: 700, letterSpacing: '-0.005em', usage: 'Small headings inside cards.' },
-        { name: 'kpi', fontSize: '32px', lineHeight: '36px', fontWeight: 700, letterSpacing: '-0.02em', usage: 'Headline figures. Tabular figures.' },
-        { name: 'kpi-sm', fontSize: '22px', lineHeight: '28px', fontWeight: 700, letterSpacing: '-0.01em', usage: 'Secondary figures. Tabular figures.' },
+        { name: 'heading-lg', fontSize: '20px', lineHeight: '28px', fontWeight: hw, letterSpacing: '-0.01em', usage: 'Dialog and section headings.' },
+        { name: 'heading', fontSize: '16px', lineHeight: '24px', fontWeight: hw, letterSpacing: '-0.01em', usage: 'Card headings.' },
+        { name: 'heading-sm', fontSize: '14px', lineHeight: '20px', fontWeight: hw, letterSpacing: '-0.005em', usage: 'Small headings inside cards.' },
+        { name: 'kpi', fontSize: '32px', lineHeight: '36px', fontWeight: hw, letterSpacing: '-0.02em', usage: 'Headline figures. Tabular figures.' },
+        { name: 'kpi-sm', fontSize: '22px', lineHeight: '28px', fontWeight: hw, letterSpacing: '-0.01em', usage: 'Secondary figures. Tabular figures.' },
         { name: 'body-lg', fontSize: '16px', lineHeight: '24px', fontWeight: 400, letterSpacing: '-0.005em', usage: 'Reading: assistant answers, notes, help.' },
         { name: 'body', fontSize: '14px', lineHeight: '20px', fontWeight: 400, usage: 'The default interface size.' },
         { name: 'label', fontSize: '14px', lineHeight: '20px', fontWeight: 500, usage: 'Buttons, fields, navigation and tabs.' },
@@ -1037,7 +1043,7 @@ export function checkDirections(directions, brandHex) {
   });
 }
 
-export function buildProductTokens(system, { name = 'Product system', brandColours: brandColoursIn = null, roles: rolesIn = {}, displayForTitles = true, displayCase = null, charts = {}, source = null, fonts: fontFiles = [], shape = {}, directions = [], motion = null } = {}) {
+export function buildProductTokens(system, { name = 'Product system', brandColours: brandColoursIn = null, roles: rolesIn = {}, displayForTitles = true, displayCase = null, charts = {}, source = null, fonts: fontFiles = [], shape = {}, directions = [], motion = null, headingWeight = null } = {}) {
   if (!system?.palettes?.brand || !system?.palettes?.neutral) throw new TypeError('buildProductTokens needs a resolved brandi system');
 
   // Decided values arrive as people write them: "#fff" as often as "#FFFFFF",
@@ -1103,7 +1109,7 @@ export function buildProductTokens(system, { name = 'Product system', brandColou
   const avoid = (m) => (charts?.avoid?.[m] ?? []).map(expand).filter(Boolean);
   const light = themeValues(system, 'light', roles, ai, brandInk);
   const dark = themeValues(system, 'dark', roles, ai, brandInk);
-  chartSeries(system, { light, dark }, [...avoid('light'), ...avoid('dark')]);
+  chartSeries(system, { light, dark }, [...avoid('light'), ...avoid('dark')], { lead: (charts?.lead ?? []).map(expand).filter(Boolean), assistantHueAllowed: charts?.assistantHueAllowed === true });
   const railDecided = Boolean(roles.rail?.light || roles.rail?.dark);
   // A tag on a hue the brand keeps off either theme's grounds is never handed out by a name's hash (an avatar's
   // tint): a person cannot choose their name, so a tint the brand bars anywhere is left out of the draw everywhere.
@@ -1167,7 +1173,7 @@ export function buildProductTokens(system, { name = 'Product system', brandColou
     type: {
       fonts: checkFonts(fontFiles),
       families,
-      groups: typeGroups({ displayForTitles, displayCase, oneFamily: Boolean(fonts.display && fonts.body && fonts.display.trim().toLowerCase() === fonts.body.trim().toLowerCase()) }),
+      groups: typeGroups({ displayForTitles, displayCase, headingWeight, oneFamily: Boolean(fonts.display && fonts.body && fonts.display.trim().toLowerCase() === fonts.body.trim().toLowerCase()) }),
     },
     spacing: {
       note: '4px base, aligned with Tailwind, so p-5 in code is space-5 in a design. Use the steps; never invent a gap.',
@@ -1244,7 +1250,7 @@ export function buildProductTokens(system, { name = 'Product system', brandColou
         if (v === null) delete merged[role];
         else merged[role] = { ...roles[role], ...v };
       }
-      const solved = buildProductTokens(system, { name, brandColours: brandColoursIn, roles: merged, displayForTitles, displayCase, charts, source, fonts: fontFiles, shape });
+      const solved = buildProductTokens(system, { name, brandColours: brandColoursIn, roles: merged, displayForTitles, displayCase, charts, source, fonts: fontFiles, shape, headingWeight });
       // Kept in both themes when it moves in either: a value left out of the dark rule would let the light one show at night.
       const seen = (t, m, set) => resolveColour(set, t.name, m).toLowerCase();
       const moved = solved.color.tokens.filter((t) => ['light', 'dark'].some((m) => seen(t, m, solved) !== seen(t, m, tokens)));
