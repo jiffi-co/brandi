@@ -681,7 +681,7 @@ function contrastFor(name, { railDecided }) {
 }
 
 /** The type styles a working screen needs, sized for density rather than reading. */
-function typeGroups({ displayForTitles, displayCase = null, oneFamily = false, headingWeight = null }) {
+function typeGroups({ displayForTitles, displayCase = null, oneFamily = false, headingWeight = null, labelFace = null }) {
   // A brand whose headings are not bold (Medium 500, say) names the weight in product.json's headingWeight; every heading
   // and figure style takes it. The default stays the kit's 700.
   const hw = headingWeight ?? 700;
@@ -722,7 +722,10 @@ function typeGroups({ displayForTitles, displayCase = null, oneFamily = false, h
         { name: 'label', fontSize: '14px', lineHeight: '20px', fontWeight: 500, usage: 'Buttons, fields, navigation and tabs.' },
         { name: 'meta', fontSize: '13px', lineHeight: '18px', fontWeight: 400, usage: 'Secondary text.' },
         { name: 'caption', fontSize: '12px', lineHeight: '16px', fontWeight: 500, usage: 'Captions and small labels.' },
-        { name: 'eyebrow', fontSize: '11px', lineHeight: '16px', fontWeight: 700, letterSpacing: '0.06em', usage: 'Table heads, rail groups and menu groups. Uppercase by style, sentence case in the source.' },
+        // A brand with a label face (Sora, say) sets its eyebrows in it, at the Medium the face is drawn for.
+        labelFace
+          ? { name: 'eyebrow', family: 'label', fontSize: '11px', lineHeight: '16px', fontWeight: 500, letterSpacing: '0.06em', usage: 'Table heads, rail groups and menu groups. Uppercase by style, sentence case in the source. Set in the brand\'s label face.' }
+          : { name: 'eyebrow', fontSize: '11px', lineHeight: '16px', fontWeight: 700, letterSpacing: '0.06em', usage: 'Table heads, rail groups and menu groups. Uppercase by style, sentence case in the source.' },
       ],
     },
     {
@@ -1047,7 +1050,7 @@ export function checkDirections(directions, brandHex) {
   });
 }
 
-export function buildProductTokens(system, { name = 'Product system', brandColours: brandColoursIn = null, roles: rolesIn = {}, displayForTitles = true, displayCase = null, charts = {}, source = null, fonts: fontFiles = [], shape = {}, directions = [], motion = null, headingWeight = null } = {}) {
+export function buildProductTokens(system, { name = 'Product system', brandColours: brandColoursIn = null, roles: rolesIn = {}, displayForTitles = true, displayCase = null, charts = {}, source = null, fonts: fontFiles = [], shape = {}, directions = [], motion = null, headingWeight = null, labelFace = null } = {}) {
   if (!system?.palettes?.brand || !system?.palettes?.neutral) throw new TypeError('buildProductTokens needs a resolved brandi system');
 
   // Decided values arrive as people write them: "#fff" as often as "#FFFFFF",
@@ -1154,6 +1157,8 @@ export function buildProductTokens(system, { name = 'Product system', brandColou
     display: [fonts.display, fonts.display ? displayFallback(fonts.display) : FALLBACK.display].filter(Boolean).map((f, i) => (i === 0 && fonts.display ? quote(f) : f)).join(', '),
     sans: [fonts.body, FALLBACK.sans].filter(Boolean).map((f, i) => (i === 0 && fonts.body ? quote(f) : f)).join(', '),
     mono: [fonts.mono, FALLBACK.mono].filter(Boolean).map((f, i) => (i === 0 && fonts.mono ? quote(f) : f)).join(', '),
+    // The brand's label face, when product.json names one: small labels and eyebrows, never body or titles.
+    ...(labelFace ? { label: `${quote(labelFace)}, ${FALLBACK.sans}` } : {}),
   };
 
   const notes = [...light.notes, ...dark.notes];
@@ -1177,7 +1182,7 @@ export function buildProductTokens(system, { name = 'Product system', brandColou
     type: {
       fonts: checkFonts(fontFiles),
       families,
-      groups: typeGroups({ displayForTitles, displayCase, headingWeight, oneFamily: Boolean(fonts.display && fonts.body && fonts.display.trim().toLowerCase() === fonts.body.trim().toLowerCase()) }),
+      groups: typeGroups({ displayForTitles, displayCase, headingWeight, labelFace, oneFamily: Boolean(fonts.display && fonts.body && fonts.display.trim().toLowerCase() === fonts.body.trim().toLowerCase()) }),
     },
     spacing: {
       note: '4px base, aligned with Tailwind, so p-5 in code is space-5 in a design. Use the steps; never invent a gap.',
@@ -1254,7 +1259,7 @@ export function buildProductTokens(system, { name = 'Product system', brandColou
         if (v === null) delete merged[role];
         else merged[role] = { ...roles[role], ...v };
       }
-      const solved = buildProductTokens(system, { name, brandColours: brandColoursIn, roles: merged, displayForTitles, displayCase, charts, source, fonts: fontFiles, shape, headingWeight });
+      const solved = buildProductTokens(system, { name, brandColours: brandColoursIn, roles: merged, displayForTitles, displayCase, charts, source, fonts: fontFiles, shape, headingWeight, labelFace });
       // Kept in both themes when it moves in either: a value left out of the dark rule would let the light one show at night.
       const seen = (t, m, set) => resolveColour(set, t.name, m).toLowerCase();
       const moved = solved.color.tokens.filter((t) => ['light', 'dark'].some((m) => seen(t, m, solved) !== seen(t, m, tokens)));
@@ -1450,6 +1455,7 @@ export function toProductCss(tokens) {
   out.push(`  --font-display: ${tokens.type.families.display};`);
   out.push(`  --font-sans: ${tokens.type.families.sans};`);
   out.push(`  --font-mono: ${tokens.type.families.mono};`);
+  if (tokens.type.families.label) out.push(`  --font-label: ${tokens.type.families.label};`);
   out.push('}');
   lines.push(out.join('\n'));
   for (const g of tokens.type?.groups ?? []) {

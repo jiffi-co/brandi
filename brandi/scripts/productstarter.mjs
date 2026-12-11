@@ -149,7 +149,7 @@ export function systemIdentity(config = {}, { brandName } = {}) {
 }
 
 const GENERIC = /^(ui-[a-z-]+|system-ui|-apple-system|serif|sans-serif|monospace|Georgia|"Times New Roman"|Arial|"Segoe UI"|Menlo|Consolas|"SF Mono")$/i;
-const ROLE_VAR = { sans: '--font-brand-sans', display: '--font-brand-display', mono: '--font-brand-mono' };
+const ROLE_VAR = { sans: '--font-brand-sans', display: '--font-brand-display', mono: '--font-brand-mono', label: '--font-brand-label' };
 
 /** The weights the type styles ask of each family role, so next/font loads what is used and nothing else. */
 function weightsFor(tokens, role) {
@@ -172,7 +172,7 @@ export function fontsModule(tokens) {
   const imports = new Set();
   const decls = [];
   const vars = [];
-  for (const role of ['sans', 'display', 'mono']) {
+  for (const role of ['sans', 'display', 'mono', 'label']) {
     const first = String(families[role] ?? '').split(',')[0].trim();
     if (!first || GENERIC.test(first)) continue;
     const face = first.replace(/^["']|["']$/g, '');

@@ -3120,6 +3120,22 @@
     "file": "skills/product-system/references/02-brand-to-product.md",
     "heading": "Where the decisions live"
    }
+  },
+  {
+   "id": "L170",
+   "broke": "A brand that sets its small labels and eyebrows in a face of their own had no way to say so, so the generator dropped the face and every product set its eyebrows in the body face.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "test",
+     "file": "tests/producttokens.test.mjs",
+     "name": "a brand with a label face sets its eyebrows in it, and the starter and globals carry the face"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/02-brand-to-product.md",
+    "heading": "Where the decisions live"
+   }
   }
  ]
 }

@@ -341,6 +341,18 @@ describe('brand rules the tokens keep', () => {
     for (const n of ['heading-lg', 'heading', 'heading-sm', 'kpi', 'kpi-sm']) assert.equal(kit[n], 700, `${n} is the kit's 700 when nothing is said`);
   });
 
+  test('a brand with a label face sets its eyebrows in it, and the starter and globals carry the face', () => {
+    const t = P.buildProductTokens(system, { labelFace: 'Sora' });
+    assert.match(t.type.families.label, /^Sora, /);
+    const eyebrow = t.type.groups.flatMap((g) => g.styles).find((s) => s.name === 'eyebrow');
+    assert.equal(eyebrow.family, 'label');
+    assert.equal(eyebrow.fontWeight, 500);
+    assert.match(P.toProductCss(t), /--font-label: Sora, /);
+    assert.match(toStarterGlobals(t), /--font-label: var\(--font-brand-label, Sora\)/);
+    assert.match(toStarterGlobals(t), /@utility type-eyebrow \{\s*font-family: --theme\(--font-label\);/);
+    assert.equal(P.buildProductTokens(system, {}).type.families.label, undefined, 'no label face unless the brand names one');
+  });
+
   test('a brand with no assistant on screen may lead its chart with its own violet, and name the first series', () => {
     const lead = ['#9B52FA', '#201E4E'];
     const t = P.buildProductTokens(system, { charts: { lead, assistantHueAllowed: true } });

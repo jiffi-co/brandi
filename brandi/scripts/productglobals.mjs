@@ -293,6 +293,7 @@ ${fontLine('sans', '--font-brand-sans', fam.sans, 'ui-sans-serif, system-ui, san
 ${fontLine('heading', '--font-brand-sans', fam.sans, 'ui-sans-serif, system-ui, sans-serif')}
 ${fontLine('display', '--font-brand-display', fam.display, 'Georgia, serif')}
 ${fontLine('mono', '--font-brand-mono', fam.mono, 'ui-monospace, monospace')}
+${fam.label ? fontLine('label', '--font-brand-label', fam.label, 'ui-sans-serif, system-ui, sans-serif') : ''}
 
   /* max-w-measure caps prose at about 70 characters. Not max-w-prose: a ch is the width of a zero. */
   --container-measure: var(--measure);
