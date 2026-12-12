@@ -4,7 +4,7 @@ import * as React from "react"
 
 import { Checkbox as CheckboxBox } from "@/components/ui/checkbox"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { formatNumber, NUMBER_STYLES, type NumberStyle } from "@/lib/format"
+import { columnDigits, formatNumber, NUMBER_STYLES, type NumberStyle } from "@/lib/format"
 import type { IconName } from "@/lib/icons"
 import { useLink } from "@/lib/link"
 import { cn } from "@/lib/utils"
@@ -309,6 +309,21 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
   const box = !nested
   const cols = React.useMemo(() => (Array.isArray(columns) ? columns.filter((c) => isObject(c) && typeof c.key === "string") : []), [columns])
   const safeRows = React.useMemo(() => (Array.isArray(rows) ? rows.filter(isObject) : []), [rows])
+  // A column of figures carries one number of decimals on every row, so the points line up: $13,180.00 beside $14,210.50.
+  const digitsByColumn = React.useMemo(() => {
+    const out = new Map<string, number>()
+    for (const col of columns) {
+      const style = typeOf(col)
+      if (!isNumberStyle(style)) continue
+      const places = columnDigits(safeRows.map((r) => numberOf(r[col.key])).filter((n): n is number => n !== null), style)
+      if (places !== undefined) out.set(col.key, places)
+    }
+    return out
+  }, [columns, safeRows])
+  const figureOf = (col: DataTableColumn, value: unknown, style: NumberStyle) => {
+    const places = digitsByColumn.get(col.key)
+    return places === undefined ? formatNumber(numberOf(value), style) : formatNumber(numberOf(value), style, { digits: places, fixed: true })
+  }
   // The naming column holds each row's link or button, so a labelKey that names no column falls back to the
   // first, and every row can still be opened.
   const nameKey = (labelKey && cols.some((c) => c.key === labelKey) ? labelKey : cols.find((c) => typeOf(c) !== "actions")?.key) ?? ""
@@ -477,7 +492,7 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
       )
     }
     if (isNumberStyle(type)) {
-      const figure = formatNumber(numberOf(value), type)
+      const figure = figureOf(col, value, type)
       return figure ? (naming ? opener(row, figure) : figure) : none
     }
     switch (type) {
@@ -545,7 +560,7 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
   const phoneWords = (col: DataTableColumn, row: DataTableRow): string => {
     const type = typeOf(col)
     const value = row[col.key]
-    if (isNumberStyle(type)) return formatNumber(numberOf(value), type)
+    if (isNumberStyle(type)) return figureOf(col, value, type)
     if (type === "delta") {
       const n = numberOf(value)
       return n === null ? "" : `${n > 0 ? "+" : ""}${formatNumber(n, col.format ?? "percent")}`

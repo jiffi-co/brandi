@@ -22,12 +22,14 @@ function nf(locale, options) {
  * Missing and non-finite values give an empty string, never "NaN" or "0".
  * `percent` takes percentage points (12.5 is 12.5%) and never multiplies by 100.
  */
-export function formatNumber(value, style = "number", { locale = LOCALE, currency = CURRENCY, digits } = {}) {
+export function formatNumber(value, style = "number", { locale = LOCALE, currency = CURRENCY, digits, fixed = false } = {}) {
   if (value === null || value === undefined || value === "") return ""
   const n = typeof value === "number" ? value : Number(value)
   if (!Number.isFinite(n)) return ""
   switch (style) {
     case "currency": {
+      // A column that must line up asks for fixed places: every row carries the same number of decimals.
+      if (fixed && digits !== undefined) return nf(locale, { style: "currency", currency, minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n)
       // Cents only when there are cents, decided after rounding the way the output rounds.
       const cents = nf("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false }).format(n)
       const whole = cents.endsWith(".00")
@@ -39,7 +41,7 @@ export function formatNumber(value, style = "number", { locale = LOCALE, currenc
     case "compact-currency":
       return nf(locale, { style: "currency", currency, notation: "compact" }).format(n)
     case "percent":
-      return nf(locale, { style: "percent", maximumFractionDigits: digits ?? 1 }).format(n / 100)
+      return nf(locale, { style: "percent", minimumFractionDigits: fixed ? (digits ?? 1) : 0, maximumFractionDigits: digits ?? 1 }).format(n / 100)
     case "points": {
       const figure = nf(locale, { maximumFractionDigits: digits ?? 1 }).format(n)
       const one = nf("en-US", { maximumFractionDigits: digits ?? 1, useGrouping: false }).format(Math.abs(n)) === "1"
@@ -49,8 +51,28 @@ export function formatNumber(value, style = "number", { locale = LOCALE, currenc
       return `${nf(locale, { maximumFractionDigits: digits ?? 2 }).format(n)} h`
     case "number":
     default:
-      return nf(locale, { maximumFractionDigits: digits ?? 2 }).format(n)
+      return nf(locale, { minimumFractionDigits: fixed ? (digits ?? 2) : 0, maximumFractionDigits: digits ?? 2 }).format(n)
   }
+}
+
+const FIXABLE = Object.freeze(["number", "currency", "percent"])
+
+/**
+ * The decimals a column of figures needs so every row carries the same number: the most any one value
+ * uses when it is formatted on its own (cents only when there are cents, a decimal only when it is not
+ * a whole number). A column of $13,180 and $14,210.50 gives 2, so both read with cents and the points
+ * line up. Styles that cannot mix decimals (compact, points, hours) give undefined.
+ */
+export function columnDigits(values, style = "number") {
+  if (!FIXABLE.includes(style)) return undefined
+  const dec = new Intl.NumberFormat(LOCALE).formatToParts(1.1).find((p) => p.type === "decimal")?.value ?? "."
+  let most = 0
+  for (const v of values) {
+    const out = formatNumber(v, style)
+    const at = out.lastIndexOf(dec)
+    if (at >= 0) most = Math.max(most, out.slice(at + 1).replace(/\D/g, "").length)
+  }
+  return most
 }
 
 const times = new Map()

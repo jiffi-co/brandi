@@ -2,7 +2,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-import { formatNumber, formatTime, formatTimeRange, NUMBER_STYLES } from '../product/kit/lib/format.js';
+import { columnDigits, formatNumber, formatTime, formatTimeRange, NUMBER_STYLES } from '../product/kit/lib/format.js';
 
 // The kit's one formatter: the starter imports it and the canvas bundle is built from it, so this
 // table is the parity proof for both. 7 styles by 17 values, the reference build's 119 cases.
@@ -215,3 +215,25 @@ describe('the time formatter', () => {
   });
 });
 
+
+describe('a column of figures carries the same decimals on every row', () => {
+  test('cents on every row when any row has cents', () => {
+    const rows = [13180, 14210.5, 12940.75, 12110];
+    const places = columnDigits(rows, 'currency');
+    assert.equal(places, 2);
+    assert.deepEqual(
+      rows.map((v) => formatNumber(v, 'currency', { digits: places, fixed: true })),
+      ['$13,180.00', '$14,210.50', '$12,940.75', '$12,110.00'],
+    );
+  });
+  test('a column of whole dollars stays whole', () => {
+    assert.equal(columnDigits([1800, 960, 2310], 'currency'), 0);
+  });
+  test('percentages in one column share a decimal', () => {
+    const places = columnDigits([43, 36.2, 49], 'percent');
+    assert.deepEqual([43, 36.2, 49].map((v) => formatNumber(v, 'percent', { digits: places, fixed: true })), ['43.0%', '36.2%', '49.0%']);
+  });
+  test('compact and points styles cannot mix decimals, so they give none', () => {
+    assert.equal(columnDigits([1200, 3400], 'compact'), undefined);
+  });
+});

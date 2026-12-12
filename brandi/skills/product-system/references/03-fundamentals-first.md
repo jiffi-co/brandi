@@ -123,6 +123,13 @@ Missing and non-finite values format to an empty string, never "NaN" or "0". Neg
 "-$1,200", never "($1,200)". The locale and the currency come from the brand's market (an Australian
 brand formats with en-AU and AUD), and the writing section states the same rules in words.
 
+**A column of figures carries one number of decimals.** Cents only when there are cents is the rule
+for a figure on its own. In a column it would draw $13,180 above $14,210.50 and the decimal points
+would not line up. `columnDigits(values, style)` returns the most decimals any value in the column
+uses, and `formatNumber(value, style, { digits, fixed: true })` draws every row with that many, so the
+column reads $13,180.00, $14,210.50. DataTable does it for every `number`, `currency` and `percent`
+column, on the table and in the phone list.
+
 **Parity is proven, not assumed.** A case table (every style against the same set of values,
 including zero, negatives, fractions of a cent, very large numbers, null and NaN) runs against both
 implementations, and any difference fails the build. The last system ran 7 styles by 17 values, 119
