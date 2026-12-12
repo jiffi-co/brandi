@@ -161,6 +161,8 @@ export interface DataTableProps extends Omit<React.HTMLAttributes<HTMLDivElement
   maxHeight?: number | string
   /** Under the rows, on the subtle surface: put Pagination here. Under the empty state it stays mounted, out of sight, so keep controls that must stay usable there out of it. */
   footer?: React.ReactNode
+  /** A table that scrolls sideways fades its right edge, so the columns beyond it are seen to exist. Default false. */
+  cue?: boolean
   /** A totals row under the rows, in their columns: plain data, like a row. Never sorted or selected, and a cell it leaves out stays blank. */
   totals?: DataTableRow
   /** A Toolbar above the table, told how many rows are selected. */
@@ -290,6 +292,7 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
     density = "comfortable",
     maxHeight,
     footer,
+    cue = false,
     totals,
     toolbar,
     loading = false,
@@ -895,7 +898,14 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
       ) : null}
       <div data-slot="data-table-box" data-boxed={box || undefined} className={cn("min-w-0", box && "rounded-md border border-line bg-surface")}>
         {/* Under 640px of its own width the same rows show as a list: no table scrolls a phone sideways (round 4). */}
-        <div data-slot="data-table-wide" className="@max-[639px]:hidden">
+        <div
+          data-slot="data-table-wide"
+          className={cn(
+            "@max-[639px]:hidden",
+            cue &&
+              "relative after:pointer-events-none after:absolute after:inset-y-0 after:right-0 after:hidden after:w-10 after:bg-linear-to-l after:from-surface after:to-transparent after:content-[''] has-[[data-scrolls=x]]:after:block"
+          )}
+        >
           {table}
         </div>
         <div data-slot="data-table-list" className="hidden @max-[639px]:block">

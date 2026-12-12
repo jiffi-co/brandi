@@ -3194,6 +3194,22 @@
     "file": "skills/product-system/references/07-starter.md",
     "heading": "5. Pitfalls"
    }
+  },
+  {
+   "id": "L174",
+   "broke": "A DataTable wider than its box scrolled inside a named region with nothing to say so: reviewers in three rounds read the clipped last columns as missing or unreadable. Added as an opt-in cue (default off, so no brand changes): a right-edge fade while the table scrolls sideways.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "DataTable",
+     "name": "A table that scrolls sideways and asks for a cue fades its right edge"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/05-components.md",
+    "heading": "2.3 Data in, not markup"
+   }
   }
  ]
 }

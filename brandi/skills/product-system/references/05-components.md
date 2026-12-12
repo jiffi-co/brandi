@@ -131,6 +131,9 @@ thing.
   `compact-currency`, `percent`, `points`, `hours`. Exact in tables, rounded on cards and axes.
 - The definition carries its own phone form. A DataTable column says where it goes when the table
   becomes a list.
+- A DataTable wider than its box scrolls inside a named region. `cue` (opt-in) fades its right edge
+  while it scrolls sideways, so the columns beyond it are seen to exist; a column that must line up
+  its decimals sets `fixed`.
 
 **Review.** The formatter gave wrong figures (0.8% shown as "80%", cents rounded away), and the
 bundle and the starter disagreed (round 1). A parity table now proves they agree

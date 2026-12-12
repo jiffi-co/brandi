@@ -130,6 +130,7 @@ export default {
     { name: "density", type: '"comfortable" | "compact"', default: '"comfortable"', doc: "48px rows, or 40px. One density per table, never tighter than compact." },
     { name: "maxHeight", type: "number | string", doc: "The rows scroll under a head that sticks. px, or any CSS length." },
     { name: "footer", type: "ReactNode", doc: "Under the rows, on the subtle surface: put Pagination here." },
+    { name: "cue", type: "boolean", default: "false", doc: "A table that scrolls sideways fades its right edge, so the columns beyond it are seen to exist." },
     { name: "totals", type: "Record<string, unknown>", doc: "A totals row under the rows, in their columns: plain data, like a row, with the naming column saying what it totals (Total, 6 invoices). It stays last whatever the sort, is never selected, and a cell it leaves out stays blank. On a phone it closes the list, each figure named." },
     { name: "toolbar", type: "{ label: string; bulkActions?: Array<{ label: string; icon?: IconName; variant?: \"secondary\" | \"primary\" | \"danger\"; disabled?: boolean; onSelect?: (keys: string[]) => void }>; children?: ReactNode; summary?: ReactNode; sticky?: boolean }", doc: "A Toolbar above the table. Selecting rows hands it the count, and its bulk actions get the keys of the selected rows on screen. With no filters (children) it shows how many rows there are, in the table's noun, until rows are selected; summary replaces that, for a table showing one page of many." },
     { name: "loading", type: "boolean", default: "false", doc: "The head stays; the rows wait as skeletons, and the table says it is loading." },
@@ -311,8 +312,8 @@ retriedLine: self.state.retried ? "Tried again " + self.state.retried + (self.st
       title: "Wider than its box, it scrolls inside it and the menu sticks to the edge",
       layout: "block",
       width: 720,
-      markup: `<x-import component-from-global-scope="NS.DataTable" caption="Subscriptions" columns="{{wideColumns}}" rows="{{wide}}"></x-import>`,
-      vals: { wideColumns, wide },
+      markup: `<x-import component-from-global-scope="NS.DataTable" caption="Subscriptions" columns="{{wideColumns}}" rows="{{wide}}" cue="{{yes}}"></x-import>`,
+      vals: { wideColumns, wide, yes: true },
     },
     {
       id: "totals",
@@ -490,6 +491,16 @@ retriedLine: self.state.retried ? "Tried again " + self.state.retried + (self.st
         await scope.getByRole("checkbox", { name: "Select [Coastal Dental]" }).click()
         await scope.getByRole("button", { name: "Send reminders" }).click()
         expect((await statusLine(scope)).includes("Reminders queued for invoices 1042, 1044."), "the two rows' keys")
+      },
+    },
+    {
+      name: "A table that scrolls sideways and asks for a cue fades its right edge",
+      example: "wide",
+      async run({ page, scope, expect }) {
+        const wide = scope.locator('[data-slot="data-table-wide"]')
+        await wide.locator('[data-scrolls="x"]').waitFor({ timeout: 5000 })
+        const shown = await wide.evaluate((el) => getComputedStyle(el, "::after").display)
+        expect.equal(shown, "block", "the edge fade is drawn")
       },
     },
     {
