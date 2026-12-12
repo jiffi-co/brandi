@@ -533,6 +533,14 @@ Each is a rule, then the cause that taught it. All of them come from the last bu
 - **Route movement through tw-animate-css's variables.** Reduced motion zeroes them. Movement that
   bypasses them keeps moving.
 
+- **One copy of each Radix layer package.** `radix-ui` carries its own nested copies of
+  `@radix-ui/react-dismissable-layer` and `react-focus-scope`, so an install can hold two versions at
+  once: the dialog on one, the menu on the other. Each copy keeps its own stack of open layers, so one
+  Escape closed a menu and the dialog around it, and a dialog opened from a menu could not take focus
+  from the closing menu. The kit's package.json pins one version of each in `overrides`. The Menu
+  focus check and the Dialog second-Escape check fail without it; they failed every round of one run
+  before the cause was found.
+
 ### In the brand assets
 
 - **Set an SVG's colour on its parent.** Forced colours leave an SVG's own colours alone. The

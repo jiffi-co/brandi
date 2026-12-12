@@ -127,8 +127,8 @@ brand formats with en-AU and AUD), and the writing section states the same rules
 for a figure on its own. In a column it would draw $13,180 above $14,210.50 and the decimal points
 would not line up. `columnDigits(values, style)` returns the most decimals any value in the column
 uses, and `formatNumber(value, style, { digits, fixed: true })` draws every row with that many, so the
-column reads $13,180.00, $14,210.50. DataTable does it for every `number`, `currency` and `percent`
-column, on the table and in the phone list.
+column reads $13,180.00, $14,210.50. DataTable does it for a `number`, `currency` or `percent` column that sets `fixed: true`, on the
+table and in the phone list. It is opt-in: a column without `fixed` writes each figure on its own, as before.
 
 **Parity is proven, not assumed.** A case table (every style against the same set of values,
 including zero, negatives, fractions of a cent, very large numbers, null and NaN) runs against both

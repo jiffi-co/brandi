@@ -31,7 +31,6 @@ const fmt = (page, value, styleName, options) =>
     }
     return null
   }, [value, styleName, options ?? undefined])
-// A column of figures carries the same decimals on every row, so a column holding cents draws every amount with cents.
 const inColumn = { digits: 2, fixed: true }
 const statusLine = (scope) => scope.locator('[data-slot="example-status"]').innerText()
 const amounts = (scope) => scope.locator('tbody [data-slot="data-table-cell"][data-type="currency"]').allInnerTexts()
@@ -115,7 +114,7 @@ export default {
   job: "Records in rows and columns, declared by column type, so a design and the product share one definition.",
   status: "proven",
   props: [
-    { name: "columns", type: "DataTableColumn[]", required: true, doc: "Each { key, label, type, sortable, align, width, wrap, maxWidth, empty, items, render, phone, format, goodWhen, max, editable, validate }. See Column types." },
+    { name: "columns", type: "DataTableColumn[]", required: true, doc: "Each { key, label, type, sortable, align, width, wrap, maxWidth, empty, items, render, phone, format, fixed, goodWhen, max, editable, validate }. See Column types." },
     { name: "rows", type: "Array<Record<string, unknown>>", required: true, doc: "Plain data, as an API returns it. A value of the wrong shape reads as missing; it never breaks the table." },
     { name: "caption", type: "string", required: true, doc: "Names the table for screen readers: what the rows are. Also the name of its scroll region." },
     { name: "noun", type: "{ one: string; other: string }", doc: "What one row is and what several are ({ one: \"issue\", other: \"issues\" }), for the count a toolbar with no filters shows. Rows otherwise." },
@@ -144,7 +143,7 @@ export default {
     { name: "headingLevel", type: "2 | 3 | 4 | 5 | 6", default: "3", doc: "The level of an empty or error state's title." },
   ],
   types: [
-    'type DataTableColumn = { key: string; label: string; type?: "text" | "strong" | "stack" | "person" | "badge" | "tags" | NumberStyle | "delta" | "progress" | "actions"; sortable?: boolean; align?: "start" | "end"; width?: number | string; wrap?: boolean; maxWidth?: number | string; empty?: string; items?: Array<{ label: string; icon?: IconName; danger?: boolean; disabled?: boolean; onSelect?: (row: Record<string, unknown>) => void } | "separator" | { group: string }> | ((row: Record<string, unknown>) => Array<{ label: string; icon?: IconName; danger?: boolean; disabled?: boolean; onSelect?: (row: Record<string, unknown>) => void } | "separator" | { group: string }>); render?: (row: Record<string, unknown>) => ReactNode; phone?: "meta" | "labelled" | "badge" | "action" | "hidden"; format?: NumberStyle; goodWhen?: "up" | "down" | "neither"; max?: number; editable?: boolean; validate?: (value: string, row: Record<string, unknown>) => string | null | undefined }',
+    'type DataTableColumn = { key: string; label: string; type?: "text" | "strong" | "stack" | "person" | "badge" | "tags" | NumberStyle | "delta" | "progress" | "actions"; sortable?: boolean; align?: "start" | "end"; width?: number | string; wrap?: boolean; maxWidth?: number | string; empty?: string; items?: Array<{ label: string; icon?: IconName; danger?: boolean; disabled?: boolean; onSelect?: (row: Record<string, unknown>) => void } | "separator" | { group: string }> | ((row: Record<string, unknown>) => Array<{ label: string; icon?: IconName; danger?: boolean; disabled?: boolean; onSelect?: (row: Record<string, unknown>) => void } | "separator" | { group: string }>); render?: (row: Record<string, unknown>) => ReactNode; phone?: "meta" | "labelled" | "badge" | "action" | "hidden"; format?: NumberStyle; fixed?: boolean; goodWhen?: "up" | "down" | "neither"; max?: number; editable?: boolean; validate?: (value: string, row: Record<string, unknown>) => string | null | undefined }',
   ],
   tables: [
     {
@@ -351,6 +350,13 @@ retriedLine: self.state.retried ? "Tried again " + self.state.retried + (self.st
 <p data-slot="example-status" class="type-meta text-text-muted">{{retriedLine}}</p>`,
       vals: { down: { title: "We couldn't load invoices.", description: "[Accounting system] is not responding. The rest of this page still works." } },
     },
+    {
+      id: "fixed-column",
+      title: "A column that lines up its decimals",
+      layout: "block",
+      markup: `<x-import component-from-global-scope="NS.DataTable" caption="Invoices, amounts lined up" columns="{{fixedColumns}}" rows="{{invoices}}"></x-import>`,
+      vals: { fixedColumns: invoiceColumns.map((c) => (c.key === "amount" ? { ...c, fixed: true } : c)), invoices },
+    },
   ],
   checks: [
     {
@@ -363,7 +369,7 @@ retriedLine: self.state.retried ? "Tried again " + self.state.retried + (self.st
         expect.equal(await head.getAttribute("aria-sort"), null, "unsorted at first")
         await page.keyboard.press("Enter")
         expect.equal(await head.getAttribute("aria-sort"), "ascending", "ascending after Enter")
-        const up = await Promise.all([486.2, 812, 1960.5, 2350, 4280, 12640.75].map((v) => fmt(page, v, "currency", inColumn)))
+        const up = await Promise.all([486.2, 812, 1960.5, 2350, 4280, 12640.75].map((v) => fmt(page, v, "currency")))
         expect.equal((await amounts(scope)).join(" | "), up.join(" | "), "the rows, smallest first")
         expect.equal(await scope.locator('[data-slot="data-table-status"]').textContent(), "Sorted by amount, ascending", "read out")
         await page.keyboard.press("Space")
@@ -487,10 +493,18 @@ retriedLine: self.state.retried ? "Tried again " + self.state.retried + (self.st
       },
     },
     {
+      name: "A column that asks for fixed decimals draws every amount with the same number, so the points line up",
+      example: "fixed-column",
+      async run({ page, scope, expect }) {
+        const expected = await Promise.all([4280, 1960.5, 812, 2350, 12640.75, 486.2].map((v) => fmt(page, v, "currency", inColumn)))
+        expect.equal((await amounts(scope)).join(" | "), expected.join(" | "), "every amount with cents")
+      },
+    },
+    {
       name: "Numbers sit right-aligned, exact, through the formatter, in tabular figures",
       example: "invoices",
       async run({ page, scope, expect }) {
-        const expected = await Promise.all([4280, 1960.5, 812, 2350, 12640.75, 486.2].map((v) => fmt(page, v, "currency", inColumn)))
+        const expected = await Promise.all([4280, 1960.5, 812, 2350, 12640.75, 486.2].map((v) => fmt(page, v, "currency")))
         expect.equal((await amounts(scope)).join(" | "), expected.join(" | "), "each amount, exact")
         const cell = scope.locator('tbody [data-type="currency"]').first()
         expect.equal(await style(cell, "textAlign"), "right", "right-aligned")
@@ -587,7 +601,7 @@ retriedLine: self.state.retried ? "Tried again " + self.state.retried + (self.st
         expect(fits.width <= 390.5, `it fits its 390px column (${fits.width}px)`)
         expect(fits.scroll <= fits.client + 1, "nothing inside spills sideways")
         const first = await scope.getByRole("listitem").first().innerText()
-        expect(first.includes(await fmt(page, 4280, "currency", inColumn)), "the amount is on the meta line")
+        expect(first.includes(await fmt(page, 4280, "currency")), "the amount is on the meta line")
         expect(first.includes("Due [14 June]"), "a labelled column carries its name")
         expect(first.includes("Overdue"), "the badge is on its own line")
         expect(!first.includes("[Priya Nair]"), "a column sent nowhere stays off the phone")

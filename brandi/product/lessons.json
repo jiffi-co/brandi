@@ -3155,18 +3155,44 @@
   },
   {
    "id": "L172",
-   "broke": "A DataTable currency column drew $13,180 beside $14,210.50: cents appeared only on the rows that had them, so the decimal points did not line up and the column read as noise. The same for percentages (43% beside 36.2%).",
+   "broke": "A DataTable currency column drew $13,180 beside $14,210.50: cents appeared only on the rows that had them, so the decimal points did not line up. The same for percentages (43% beside 36.2%). Fixed as an opt-in, so a brand whose columns are all whole figures is unchanged: a column sets fixed to line its decimals up.",
    "trait": null,
    "guards": [
     {
      "kind": "test",
      "file": "tests/productformat.test.mjs",
      "name": "a column of figures carries the same decimals on every row"
+    },
+    {
+     "kind": "check",
+     "component": "DataTable",
+     "name": "A column that asks for fixed decimals draws every amount with the same number, so the points line up"
     }
    ],
    "teaches": {
     "file": "skills/product-system/references/03-fundamentals-first.md",
     "heading": "4. Number formatting"
+   }
+  },
+  {
+   "id": "L173",
+   "broke": "The Menu check 'An action that opens a confirmation hands focus back to the trigger' and the Dialog check 'Escape closes a menu inside the dialog first' failed on every round, alone and on a quiet machine. The starter's install held two copies of Radix's dismissable-layer and focus-scope (radix-ui nests its own), each with its own stack of open layers, so one Escape closed both a menu and its dialog and a dialog opened from a menu could not take focus.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "Menu",
+     "name": "An action that opens a confirmation hands focus back to the trigger when the confirmation closes"
+    },
+    {
+     "kind": "check",
+     "component": "Dialog",
+     "name": "Escape closes a menu inside the dialog first, then the dialog: nothing swallows the second Escape"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
    }
   }
  ]

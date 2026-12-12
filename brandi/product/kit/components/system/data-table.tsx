@@ -86,6 +86,8 @@ export interface DataTableColumn {
   phone?: "meta" | "labelled" | "badge" | "action" | "hidden"
   /** A delta's number style (percent by default, points for a rate), or a progress figure's. */
   format?: NumberStyle
+  /** A number, currency or percent column: every row carries the same decimals, the most any row needs, so the points line up. Default false: each figure is written on its own, cents only when there are cents. */
+  fixed?: boolean
   /** A delta's better direction. */
   goodWhen?: DeltaGoodWhen
   /** A progress column's end. 100 by default. */
@@ -309,12 +311,12 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
   const box = !nested
   const cols = React.useMemo(() => (Array.isArray(columns) ? columns.filter((c) => isObject(c) && typeof c.key === "string") : []), [columns])
   const safeRows = React.useMemo(() => (Array.isArray(rows) ? rows.filter(isObject) : []), [rows])
-  // A column of figures carries one number of decimals on every row, so the points line up: $13,180.00 beside $14,210.50.
+  // A column that asks for it (fixed) carries one number of decimals on every row, so the points line up: $13,180.00 beside $14,210.50.
   const digitsByColumn = React.useMemo(() => {
     const out = new Map<string, number>()
     for (const col of columns) {
       const style = typeOf(col)
-      if (!isNumberStyle(style)) continue
+      if (!col.fixed || !isNumberStyle(style)) continue
       const places = columnDigits(safeRows.map((r) => numberOf(r[col.key])).filter((n): n is number => n !== null), style)
       if (places !== undefined) out.set(col.key, places)
     }
