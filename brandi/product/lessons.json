@@ -3156,6 +3156,7 @@
   {
    "id": "L172",
    "broke": "A DataTable currency column drew $13,180 beside $14,210.50: cents appeared only on the rows that had them, so the decimal points did not line up and the column read as noise. The same for percentages (43% beside 36.2%).",
+   "trait": null,
    "guards": [
     {
      "kind": "test",
