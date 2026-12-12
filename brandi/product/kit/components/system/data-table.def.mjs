@@ -21,16 +21,18 @@ const roleValue = (page, role, prop = "color") =>
     return value
   }, [role, prop])
 /** The system's own formatter, from the bundle's namespace, so expected figures follow the market's locale. */
-const fmt = (page, value, styleName) =>
-  page.evaluate(([v, s]) => {
+const fmt = (page, value, styleName, options) =>
+  page.evaluate(([v, s, o]) => {
     for (const key of Object.keys(window)) {
       try {
         const ns = window[key]
-        if (ns && typeof ns.formatNumber === "function" && typeof ns.Root === "function") return ns.formatNumber(v, s)
+        if (ns && typeof ns.formatNumber === "function" && typeof ns.Root === "function") return ns.formatNumber(v, s, o)
       } catch (e) {}
     }
     return null
-  }, [value, styleName])
+  }, [value, styleName, options ?? undefined])
+// A column of figures carries the same decimals on every row, so a column holding cents draws every amount with cents.
+const inColumn = { digits: 2, fixed: true }
 const statusLine = (scope) => scope.locator('[data-slot="example-status"]').innerText()
 const amounts = (scope) => scope.locator('tbody [data-slot="data-table-cell"][data-type="currency"]').allInnerTexts()
 const checkedRows = (scope) =>
@@ -361,7 +363,7 @@ retriedLine: self.state.retried ? "Tried again " + self.state.retried + (self.st
         expect.equal(await head.getAttribute("aria-sort"), null, "unsorted at first")
         await page.keyboard.press("Enter")
         expect.equal(await head.getAttribute("aria-sort"), "ascending", "ascending after Enter")
-        const up = await Promise.all([486.2, 812, 1960.5, 2350, 4280, 12640.75].map((v) => fmt(page, v, "currency")))
+        const up = await Promise.all([486.2, 812, 1960.5, 2350, 4280, 12640.75].map((v) => fmt(page, v, "currency", inColumn)))
         expect.equal((await amounts(scope)).join(" | "), up.join(" | "), "the rows, smallest first")
         expect.equal(await scope.locator('[data-slot="data-table-status"]').textContent(), "Sorted by amount, ascending", "read out")
         await page.keyboard.press("Space")
@@ -488,7 +490,7 @@ retriedLine: self.state.retried ? "Tried again " + self.state.retried + (self.st
       name: "Numbers sit right-aligned, exact, through the formatter, in tabular figures",
       example: "invoices",
       async run({ page, scope, expect }) {
-        const expected = await Promise.all([4280, 1960.5, 812, 2350, 12640.75, 486.2].map((v) => fmt(page, v, "currency")))
+        const expected = await Promise.all([4280, 1960.5, 812, 2350, 12640.75, 486.2].map((v) => fmt(page, v, "currency", inColumn)))
         expect.equal((await amounts(scope)).join(" | "), expected.join(" | "), "each amount, exact")
         const cell = scope.locator('tbody [data-type="currency"]').first()
         expect.equal(await style(cell, "textAlign"), "right", "right-aligned")
@@ -585,7 +587,7 @@ retriedLine: self.state.retried ? "Tried again " + self.state.retried + (self.st
         expect(fits.width <= 390.5, `it fits its 390px column (${fits.width}px)`)
         expect(fits.scroll <= fits.client + 1, "nothing inside spills sideways")
         const first = await scope.getByRole("listitem").first().innerText()
-        expect(first.includes(await fmt(page, 4280, "currency")), "the amount is on the meta line")
+        expect(first.includes(await fmt(page, 4280, "currency", inColumn)), "the amount is on the meta line")
         expect(first.includes("Due [14 June]"), "a labelled column carries its name")
         expect(first.includes("Overdue"), "the badge is on its own line")
         expect(!first.includes("[Priya Nair]"), "a column sent nowhere stays off the phone")
