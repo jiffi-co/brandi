@@ -51,8 +51,14 @@ export default {
     },
     {
       id: "wrap",
-      title: "A two-word name in the rail, and in a lockup with no room beside the mark",
-      markup: `<div class="flex flex-col gap-6"><div class="w-52 rounded-lg border border-line bg-rail px-4 py-5"><x-import component-from-global-scope="NS.ProductLockup" tone="rail" product="[Command Centre]" href="#"></x-import></div><div class="w-24 rounded-lg border border-line bg-rail px-2 py-5"><x-import component-from-global-scope="NS.ProductLockup" tone="rail" product="[Command Centre]" href="#"></x-import></div></div>`,
+      title: "A two-word name beside the mark where it fits, and under it where it does not",
+      markup: `<div class="flex flex-col gap-6">
+<div data-case="roomy" class="w-96 rounded-lg border border-line bg-rail px-4 py-5"><x-import component-from-global-scope="NS.ProductLockup" tone="rail" product="[Command Centre]" href="#"></x-import></div>
+<div data-case="rail" class="w-52 rounded-lg border border-line bg-rail px-4 py-5"><x-import component-from-global-scope="NS.ProductLockup" tone="rail" product="[Command Centre]" href="#"></x-import></div>
+<div data-case="wide-mark" class="w-52 rounded-lg border border-line bg-rail px-4 py-5"><x-import component-from-global-scope="NS.ProductLockup" tone="rail" product="[Command Centre]" height="{{h48}}" href="#"></x-import></div>
+<div data-case="narrow" class="w-24 rounded-lg border border-line bg-rail px-2 py-5"><x-import component-from-global-scope="NS.ProductLockup" tone="rail" product="[Command Centre]" href="#"></x-import></div>
+</div>`,
+      vals: { h48: 48 },
     },
     {
       id: "ink",
@@ -138,20 +144,41 @@ export default {
       },
     },
     {
-      name: "A two-word name fits a 208px rail whole, and drops under the mark with its hairline when there is no room beside it",
+      name: "A two-word name is whole wherever it sits, beside the mark when the mark, hairline and the name's minimum width fit, and under it with its hairline when they do not",
       example: "wrap",
       async run({ scope, expect }) {
-        for (const [width, under] of [[".w-52", false], [".w-24", true]]) {
-          const box = scope.locator(width)
-          const name = box.locator('[data-slot="product-lockup-name"]')
-          const [text, cut] = await name.evaluate((el) => [el.textContent, el.scrollWidth > el.clientWidth + 1])
-          expect(text.includes("Command Centre") || text.includes("Command") && text.includes("Centre"), "the whole name is in the page")
-          expect(!cut, `${width}: nothing is cut off its line`)
-          const [logo, text2, lockup, ruleBox] = await Promise.all([box.locator('[data-slot="logo"]').first().boundingBox(), box.locator('[data-slot="product-lockup-text"]').boundingBox(), box.locator('[data-slot="product-lockup"]').boundingBox(), box.boundingBox()])
-          expect(lockup.x + lockup.width <= ruleBox.x + ruleBox.width + 1, `${width}: inside its box`)
-          if (under) expect(text2.y >= logo.y + logo.height - 1, "under the mark when there is no room beside it")
-          else expect(text2.y < logo.y + logo.height, "beside the mark when it fits")
+        const seen = {}
+        for (const id of ["roomy", "rail", "wide-mark", "narrow"]) {
+          const box = scope.locator(`[data-case="${id}"]`)
+          const m = await box.evaluate((el) => {
+            const q = (s) => el.querySelector(s)
+            const css = getComputedStyle(el)
+            const room = el.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight)
+            const logo = q('[data-slot="logo"]').getBoundingClientRect()
+            const text = q('[data-slot="product-lockup-text"]')
+            const name = q('[data-slot="product-lockup-name"]')
+            const lockup = q('[data-slot="product-lockup"]')
+            const t = text.getBoundingClientRect()
+            return {
+              fits: logo.width + parseFloat(getComputedStyle(lockup).columnGap) + parseFloat(getComputedStyle(text).minWidth) <= room + 0.5,
+              beside: t.top < logo.bottom - 1,
+              cut: name.scrollWidth > name.clientWidth + 1,
+              inside: lockup.getBoundingClientRect().right <= el.getBoundingClientRect().right + 1,
+              words: name.textContent,
+              rule: !!q('[data-slot="product-lockup-rule"]'),
+              ruleBesideName: !q('[data-slot="product-lockup-rule"]') || q('[data-slot="product-lockup-rule"]').getBoundingClientRect().right <= name.getBoundingClientRect().left + 1,
+            }
+          })
+          seen[id] = m
+          expect(m.words.includes("Command") && m.words.includes("Centre"), `${id}: the whole name is in the page`)
+          expect(!m.cut, `${id}: nothing is cut off its line`)
+          expect(m.inside, `${id}: the lockup stays inside its box`)
+          expect(m.ruleBesideName, `${id}: the hairline stays with the name`)
+          expect.equal(m.beside, m.fits, `${id}: ${m.fits ? "the mark, hairline and the name's minimum width fit, so the name sits beside the mark" : "they do not fit, so the name drops under the mark"}`)
         }
+        // Whatever the brand's mark: a 384px box always has room, a 96px one never does, and a 48px mark in 208px is the wide case.
+        expect(seen.roomy.beside, "roomy: beside")
+        expect(!seen.narrow.beside, "narrow: under")
       },
     },
     {

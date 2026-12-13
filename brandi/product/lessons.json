@@ -3449,7 +3449,7 @@
     {
      "kind": "check",
      "component": "ProductLockup",
-     "name": "A two-word name fits a 208px rail whole, and drops under the mark with its hairline when there is no room beside it"
+     "name": "A two-word name is whole wherever it sits, beside the mark when the mark, hairline and the name's minimum width fit, and under it with its hairline when they do not"
     }
    ],
    "teaches": {
