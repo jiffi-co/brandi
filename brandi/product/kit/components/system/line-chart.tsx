@@ -37,6 +37,7 @@ import {
   type ChartDatum,
   type ChartLabels,
   type ChartBand,
+  type MoneyOptions,
   type ChartMarker,
   type ChartSeries,
   type ChartState,
@@ -75,6 +76,10 @@ export interface LineChartProps extends Omit<React.ComponentPropsWithoutRef<"div
   labelHeading?: string
   /** `none` drops the legend when the lines are named at their ends instead, so the names are not said twice. Where the end labels do not fit (a narrow chart, more than `labels` allows) the legend stays: a line is never left unnamed. */
   legend?: "auto" | "none"
+  /** An ISO currency code for the chart's money, when it is not the product's own: an AUD business charting USD costs. */
+  currency?: MoneyOptions["currency"]
+  /** How the currency is written on every figure of the chart: `regional` gives A$ and US$, so two dollars are never confused. The product's own by default. */
+  currencyDisplay?: MoneyOptions["currencyDisplay"]
   /** Stretches of the x axis to shade, by the data's own labels: an outage, provisional days. Each is named on the chart, in the hidden table and in each point's announcement. */
   bands?: ChartBand[]
   /** Events or points on the x axis, by the data's own labels, each named the same way. With `value` the point itself is marked. */
@@ -106,13 +111,14 @@ function layout(
   format: NumberStyle,
   top: number,
   notes: ReturnType<typeof resolveNotes>,
-  lanes: number
+  lanes: number,
+  money?: MoneyOptions
 ) {
   const n = categories.length
   const domain = tracks.flatMap((t) => t.values.filter((v): v is number => v !== null))
   const plotH = Math.max(48, height - top - AXIS)
   const scale = niceScale(domain, plotH, holdsZero(domain, area))
-  const tickText = tickLabels(scale.ticks, axisFormat, format)
+  const tickText = tickLabels(scale.ticks, axisFormat, format, money)
   const gutter = Math.ceil(Math.max(16, ...tickText.map(measure))) + 8
   const y = (v: number) => top + ((scale.hi - v) / (scale.hi - scale.lo)) * plotH
 
@@ -225,6 +231,8 @@ export const LineChart = React.forwardRef<HTMLDivElement, LineChartProps>(functi
     format = "number",
     axisFormat,
     labelHeading = "Period",
+    currency,
+    currencyDisplay,
     bands,
     markers,
     legend = "auto",
@@ -251,10 +259,11 @@ export const LineChart = React.forwardRef<HTMLDivElement, LineChartProps>(functi
   const lanes = notes.any ? noteLaneCount([...notes.bands.map((b) => b.label), ...notes.markers.map((m) => m.label)], measure, Math.max(0, width - 56)) : 0
   const top = TOP + lanes * noteLane
 
+  const money = React.useMemo<MoneyOptions>(() => ({ currency, currencyDisplay }), [currency, currencyDisplay])
   const points = usePoints(data.length, (i) =>
     describePoint(
       categories[i],
-      tracks.map((t) => ({ label: t.label, value: exact(t.values[i], format) })),
+      tracks.map((t) => ({ label: t.label, value: exact(t.values[i], format, money) })),
       i,
       data.length,
       single
@@ -262,9 +271,9 @@ export const LineChart = React.forwardRef<HTMLDivElement, LineChartProps>(functi
   )
 
   const geo = React.useMemo(
-    () => (view === "ready" ? layout(tracks, categories, width, height, labels, area, measure, style, format, top, notes, lanes) : null),
+    () => (view === "ready" ? layout(tracks, categories, width, height, labels, area, measure, style, format, top, notes, lanes, money) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [view, tracks, data, width, height, labels, area, measure, style, format, top, notes, lanes]
+    [view, tracks, data, width, height, labels, area, measure, style, format, top, notes, lanes, money]
   )
 
   // A point past the end of new data is no point at all.
@@ -418,7 +427,7 @@ export const LineChart = React.forwardRef<HTMLDivElement, LineChartProps>(functi
                     paint: t.paint,
                     mark: t.compare ? "dash" : "line",
                     label: t.label,
-                    value: exact(t.values[active], format),
+                    value: exact(t.values[active], format, money),
                     missing: t.values[active] === null,
                   }))}
                 />
@@ -433,7 +442,7 @@ export const LineChart = React.forwardRef<HTMLDivElement, LineChartProps>(functi
             labelHeading={labelHeading}
             labels={categories}
             columns={[
-              ...tracks.map((t) => ({ key: t.key, label: t.label, cells: t.values.map((v) => exact(v, format)) })),
+              ...tracks.map((t) => ({ key: t.key, label: t.label, cells: t.values.map((v) => exact(v, format, money)) })),
               ...(notes.any ? [{ key: "notes", label: "Note", cells: categories.map((_, i) => notes.words(i).join(", ")) }] : []),
             ]}
           />

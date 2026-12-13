@@ -30,6 +30,8 @@ export default {
     { name: "onRetry", type: "() => void", doc: "Adds Try again to the error state." },
     { name: "height", type: "number", default: "240", doc: "The chart's height in px, category labels included. The legend sits above it." },
     { name: "format", type: "NumberStyle", default: '"number"', doc: "The exact style for the tooltip, the announcement and the hidden table." },
+    { name: "currency", type: "string", doc: "An ISO currency code for the chart's money, when it is not the product's own: an AUD business charting USD costs." },
+    { name: "currencyDisplay", type: '"symbol" | "narrowSymbol" | "code" | "regional"', doc: "How the currency is written on every figure of the chart (axes, tooltip, announcement, hidden table, end values): regional gives A$ and US$, so two dollars are never confused; code gives AUD 1,234. The product's own (product.json currencyDisplay, symbol by default) when unset." },
     { name: "bands", type: "ChartBand[]", doc: "Stretches of the x axis to shade, by the data's own labels: { from, to, label }, an outage or provisional days. Each is drawn with a dashed edge at each end and its label written above the plot, so it never rests on the tint, and is named in the hidden table's Note column and in each point's announcement. A label the data does not have is ignored." },
     { name: "markers", type: "ChartMarker[]", doc: "Events or points on the x axis, by the data's own labels: { at, label, value? }. A line with a diamond and its label above the plot; with a value, the point itself is marked on the value axis. Named like a band." },
     { name: "onBarActivate", type: "(bar: BarActivation) => void", doc: "Makes the bars choosable: Enter or Space on the bar the arrow keys are on, or a click or tap on one, calls it with the index, label, the bar's value (when one bar is meant) and every series' value there; `series` names the series' key when one bar was clicked in a grouped chart. The chart's description then says Enter chooses. Without it nothing is pressable and the plot stays one tab stop." },
@@ -73,7 +75,7 @@ export default {
       "In forced colours the bars keep their series colours, while text, gridlines and the zero line take the system's colours.",
     ],
   },
-  frame: { width: 960, height: 5200 },
+  frame: { width: 960, height: 5900 },
   // The arrival example steps through error, ready, error, so a check can prove which errors interrupt.
   state: { phase: 0, chosen: "nothing yet" },
   logic: 'chosenLine: "Chosen: " + self.state.chosen, choose: (b) => self.setState({ chosen: b.label + " / " + (b.series ?? "any") + " / " + b.value + " / " + Object.keys(b.values).join(",") }), retry: () => {}, nextPhase: () => self.setState({ phase: self.state.phase + 1 }), livePhase: ["error", "ready", "error"][Math.min(self.state.phase, 2)]',
@@ -207,6 +209,14 @@ export default {
       },
     },
     {
+      id: "money",
+      title: "Which dollar: costs in US$ and revenue in A$",
+      layout: "block",
+      markup: `<x-import component-from-global-scope="NS.BarChart" data="{{costUsd}}" format="currency" currency="USD" currency-display="regional" label-heading="Month" title="Costs in US dollars"></x-import>
+<x-import component-from-global-scope="NS.BarChart" data="{{costUsd}}" format="currency" currency-display="regional" label-heading="Month" title="Revenue in Australian dollars"></x-import>`,
+      vals: { costUsd: months.map((label, i) => ({ label, value: [3100, 4200.5, 3900, 5100, 4800, 6150][i] })) },
+    },
+    {
       id: "choose",
       title: "Bars that can be chosen, and a chart that cannot",
       layout: "block",
@@ -240,6 +250,25 @@ export default {
     },
   ],
   checks: [
+    {
+      name: "A chart in another currency writes it the same on its axis, tooltip, announcement and table: A$ and US$ when asked, and the product's own when not",
+      example: "money",
+      async run({ page, scope, expect }) {
+        const [usd, aud] = await scope.locator('[data-slot="bar-chart"]').all()
+        for (const [chart, prefix, other] of [[usd, "US$", "A$"], [aud, "A$", "US$"]]) {
+          const ticks = (await chart.locator('[data-slot="chart-axis-label"]:not([data-axis="right"])').allTextContents()).filter((t) => /\d/.test(t) && !/^[A-Z][a-z]{2}$/.test(t))
+          expect(ticks.length >= 3 && ticks.every((t) => t.startsWith(prefix)), `${prefix}: every axis tick (${ticks.join(" ")})`)
+          await chart.locator('[data-slot="chart-plot"]').focus()
+          await page.keyboard.press("ArrowRight")
+          const said = await chart.locator('[data-slot="chart-live"]').textContent()
+          expect(said.includes(`${prefix}3,100`) && !said.includes(other), `${prefix}: the announcement (${said})`)
+          const tip = (await chart.locator('[data-slot="chart-tooltip"]').innerText()).replace(/\s+/g, " ")
+          expect(tip.includes(`${prefix}3,100`), `${prefix}: the tooltip (${tip})`)
+          const cells = (await c.table(chart)).slice(1).map((r) => r[1])
+          expect(cells.every((t) => t.startsWith(prefix)), `${prefix}: every table cell (${cells.join(" ")})`)
+        }
+      },
+    },
     {
       name: "A band is shaded over the categories it names, edged and written above the plot, and a marker is a line and a diamond with its words: neither rests on colour",
       example: "notes",

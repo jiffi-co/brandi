@@ -3666,6 +3666,53 @@
     "file": "skills/product-system/references/07-starter.md",
     "heading": "5. Pitfalls"
    }
+  },
+  {
+   "id": "L197",
+   "broke": "A chart's money could only read as \"$\", so an Australian business charting US costs beside A$ revenue could not say which dollar a figure was. formatNumber takes a currencyDisplay (symbol, narrowSymbol, code or regional, which gives A$ and US$), the product sets its default in product.json, and LineChart and BarChart take currency and currencyDisplay for every figure they print: axes, tooltip, announcement and the hidden table.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "test",
+     "file": "tests/productformat.test.mjs",
+     "name": "\"regional\" writes the dollar with its country, A$ and US$, in every currency style, cents only when there are cents, and a bad value reads as nothing"
+    },
+    {
+     "kind": "test",
+     "file": "tests/productstarter.test.mjs",
+     "name": "how a currency figure is written is product.json's currencyDisplay: \"symbol\" unless it says narrowSymbol, code or regional (A$, US$); anything else is refused by name"
+    },
+    {
+     "kind": "check",
+     "component": "BarChart",
+     "name": "A chart in another currency writes it the same on its axis, tooltip, announcement and table: A$ and US$ when asked, and the product's own when not"
+    },
+    {
+     "kind": "check",
+     "component": "LineChart",
+     "name": "A line chart in another currency writes it the same on its axis, tooltip, announcement and table"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L198",
+   "broke": "A DataTable had no way to mark the row the others are read against (Today among Bear and Bull), so pages tinted it by hand with a colour alone and no check held the text on the tint to 4.5:1. emphasisRowKey tints it on the surface-subtle ground, flags its name with a shape and a screen-reader label, badges it under 640px, and a check holds its text to 4.5:1 in both themes.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "DataTable",
+     "name": "The reference row is tinted and flagged before its name, named for screen readers and as a badge on a phone, and its text holds 4.5:1 on the tint in both themes"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
   }
  ]
 }

@@ -566,6 +566,16 @@ describe('what lib/product.ts reads off the system', () => {
     assert.equal(systemIdentity({ lockup: { name: 'eyebrow' } }, { brandName: 'Acme' }).lockupName, 'eyebrow');
   });
 
+  test('how a currency figure is written is product.json\'s currencyDisplay: "symbol" unless it says narrowSymbol, code or regional (A$, US$); anything else is refused by name', () => {
+    assert.equal(systemIdentity({}, { brandName: 'Acme' }).currencyDisplay, 'symbol');
+    for (const d of ['symbol', 'narrowSymbol', 'code', 'regional']) assert.equal(systemIdentity({ currencyDisplay: d }, { brandName: 'Acme' }).currencyDisplay, d);
+    assert.throws(() => systemIdentity({ currencyDisplay: 'name' }, { brandName: 'Acme' }), /currencyDisplay "name" must be "symbol", "narrowSymbol", "code" or "regional"/);
+    const file = generatedFiles(tokens, systemIdentity({ currencyDisplay: 'regional' }, { brandName: 'Acme' })).get('lib/format-locale.js');
+    assert.match(file, /export const CURRENCY_DISPLAY = "regional"/);
+    assert.match(generatedFiles(tokens, identity).get('lib/format-locale.js'), /export const CURRENCY_DISPLAY = "symbol"/);
+    assert.match(readFileSync(path.join(KIT, 'lib', 'format-locale.js'), 'utf8'), /export const CURRENCY_DISPLAY = "symbol"/, 'the kit\'s own file carries the same default');
+  });
+
   test('the current item on the rail is a 3px bar unless product.json says nav.current is "fill"; anything else is refused by name', () => {
     assert.equal(systemIdentity({}, { brandName: 'Acme' }).navCurrent, 'bar');
     assert.equal(systemIdentity({ nav: {} }, { brandName: 'Acme' }).navCurrent, 'bar');

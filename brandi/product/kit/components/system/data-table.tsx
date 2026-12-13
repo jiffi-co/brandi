@@ -175,6 +175,13 @@ export interface DataTableProps extends Omit<React.HTMLAttributes<HTMLDivElement
    * with `onRowClick` is a separate press. Under 640px the same button sits at the row's end and the panel under it.
    */
   renderDetail?: (row: DataTableRow) => React.ReactNode
+  /**
+   * The key of one row the others are read against (Today, in a Bear, Today, Bull table): a quiet tint on the surface-subtle ground, and a flag
+   * before its name that reads "Reference row" (or `emphasisLabel`), so it is told by more than colour. Under 640px a badge says it.
+   */
+  emphasisRowKey?: string
+  /** What the emphasised row is called, for its flag and its badge. "Reference row" by default. */
+  emphasisLabel?: string
   /** The keys of the rows open, when the page holds them. */
   expandedKeys?: string[]
   /** The keys of the rows open at first, when the table holds them. */
@@ -312,6 +319,8 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
     footer,
     cue = false,
     pinFirstColumn = false,
+    emphasisRowKey,
+    emphasisLabel = "Reference row",
     renderDetail,
     expandedKeys,
     defaultExpanded,
@@ -796,6 +805,7 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
             ? shown.map(({ row, key, name }) => {
                 const on = chosen.includes(key)
                 const open = expandable && opened.includes(key)
+                const emphasised = emphasisRowKey !== undefined && emphasisRowKey !== null && String(emphasisRowKey) === key
                 return (
                   <React.Fragment key={key}>
                   <TableRow
@@ -803,9 +813,10 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
                     data-key={key}
                     onClick={onRowPress}
                     data-open={open || undefined}
+                    data-emphasis={emphasised || undefined}
                     // An open row is not washed: the table's rows take the hover wash for any open control (a menu), and a row that
                     // stays open would hold it for good, under text the wash was never solved for (the subtle second line: 4.3:1).
-                    className={cn(rowHeight, openable && "cursor-pointer", open && "not-data-[state=selected]:[--row-wash:transparent]!")}
+                    className={cn(rowHeight, openable && "cursor-pointer", open && "not-data-[state=selected]:[--row-wash:transparent]!", emphasised && "[--row-wash:var(--surface-subtle)]")}
                   >
                     {selectable ? (
                       <TableCell
@@ -851,7 +862,15 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
                             sticky && scrolls.x && "border-l"
                           )}
                         >
-                          {cellContent(col, row, name)}
+                          {emphasised && col.key === nameKey ? (
+                            <span className="flex items-center gap-2">
+                              <Icon name="Flag" size={14} aria-hidden="true" className="shrink-0 text-text-muted" />
+                              <span className="sr-only">{emphasisLabel}: </span>
+                              {cellContent(col, row, name)}
+                            </span>
+                          ) : (
+                            cellContent(col, row, name)
+                          )}
                         </TableCell>
                       )
                     })}
@@ -930,6 +949,7 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
                 .filter(Boolean)
               if (namingSub) words.unshift(namingSub)
               const badges = phone.badge.map((col) => badgeOf(row[col.key])).filter((b): b is ListRowBadge => b !== null)
+              if (emphasisRowKey !== undefined && emphasisRowKey !== null && String(emphasisRowKey) === key) badges.unshift({ label: emphasisLabel, tone: "neutral" })
               const primaries = phone.primaries.map((col) => <React.Fragment key={col.key}>{cellContent(col, row, name)}</React.Fragment>)
               const menu = phone.actions ? <Menu label={`More actions for ${name}`} items={menuFor(phone.actions, row)} align="end" /> : null
               const toggle = expandable ? expander(key, name) : null

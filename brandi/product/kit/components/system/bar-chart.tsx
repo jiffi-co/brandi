@@ -38,6 +38,7 @@ import {
   type ChartDatum,
   type ChartLabels,
   type ChartBand,
+  type MoneyOptions,
   type ChartMarker,
   type ChartSeries,
   type ChartState,
@@ -74,6 +75,10 @@ export interface BarChartProps extends Omit<React.ComponentPropsWithoutRef<"div"
   axisFormat?: NumberStyle
   /** The hidden table's first column heading. */
   labelHeading?: string
+  /** An ISO currency code for the chart's money, when it is not the product's own: an AUD business charting USD costs. */
+  currency?: MoneyOptions["currency"]
+  /** How the currency is written on every figure of the chart: `regional` gives A$ and US$, so two dollars are never confused. The product's own by default. */
+  currencyDisplay?: MoneyOptions["currencyDisplay"]
   /** Stretches of the x axis to shade, by the data's own labels: an outage, provisional days. Each is named on the chart, in the hidden table and in each point's announcement. */
   bands?: ChartBand[]
   /** Events or points on the x axis, by the data's own labels, each named the same way. With `value` the point itself is marked on the left axis. */
@@ -123,7 +128,8 @@ function layout(
   format: NumberStyle,
   top: number,
   notes: ReturnType<typeof resolveNotes>,
-  lanes: number
+  lanes: number,
+  money?: MoneyOptions
 ) {
   const n = categories.length
   const plain = tracks.filter((t) => !t.compare && t.kind === "bar")
@@ -149,14 +155,14 @@ function layout(
 
   const plotH = Math.max(48, height - top - AXIS)
   const scale = niceScale(domain, plotH)
-  const tickText = tickLabels(scale.ticks, axisFormat, format)
+  const tickText = tickLabels(scale.ticks, axisFormat, format, money)
   const gutter = Math.ceil(Math.max(16, ...tickText.map(measure))) + 8
   const y = (v: number) => top + ((scale.hi - v) / (scale.hi - scale.lo)) * plotH
   // The right axis, when a line asks for it: its own rounded scale, in the style of its first series.
   const rightValues = rightTracks.flatMap((t) => t.values.filter((v): v is number => v !== null))
   const rScale = rightTracks.length ? niceScale(rightValues, plotH, holdsZero(rightValues, false)) : null
   const rFormat = rightTracks[0]?.format ?? format
-  const rText = rScale ? tickLabels(rScale.ticks, axisStyleFor(rFormat), rFormat) : []
+  const rText = rScale ? tickLabels(rScale.ticks, axisStyleFor(rFormat), rFormat, money) : []
   const gutterR = rScale ? Math.ceil(Math.max(16, ...rText.map(measure))) + 8 : 0
   const yRight = (v: number) => (rScale ? top + ((rScale.hi - v) / (rScale.hi - rScale.lo)) * plotH : 0)
 
@@ -308,6 +314,8 @@ export const BarChart = React.forwardRef<HTMLDivElement, BarChartProps>(function
     format = "number",
     axisFormat,
     labelHeading = "Category",
+    currency,
+    currencyDisplay,
     bands,
     markers,
     onBarActivate,
@@ -335,7 +343,8 @@ export const BarChart = React.forwardRef<HTMLDivElement, BarChartProps>(function
   const notes = React.useMemo(() => resolveNotes(categories, bands, markers), [categories.join("\u0000"), bands, markers])
   const lanes = notes.any ? noteLaneCount([...notes.bands.map((b) => b.label), ...notes.markers.map((m) => m.label)], measure, Math.max(0, width - 56)) : 0
   const top = TOP + lanes * noteLane
-  const valueOf = (t: ChartTrack, i: number) => exact(t.values[i], t.format ?? format)
+  const money = React.useMemo<MoneyOptions>(() => ({ currency, currencyDisplay }), [currency, currencyDisplay])
+  const valueOf = (t: ChartTrack, i: number) => exact(t.values[i], t.format ?? format, money)
 
   const totalAt = (i: number) => {
     const parts = plain.map((t) => t.values[i]).filter((v): v is number => v !== null)
@@ -348,14 +357,14 @@ export const BarChart = React.forwardRef<HTMLDivElement, BarChartProps>(function
       i,
       data.length,
       single,
-      withTotal ? exact(totalAt(i), format) : undefined
+      withTotal ? exact(totalAt(i), format, money) : undefined
     ) + (notes.words(i).length ? ` ${notes.words(i).join(", ")}.` : "")
   )
 
   const geo = React.useMemo(
-    () => (view === "ready" ? layout(tracks, categories, width, height, stacked, labels, measure, style, format, top, notes, lanes) : null),
+    () => (view === "ready" ? layout(tracks, categories, width, height, stacked, labels, measure, style, format, top, notes, lanes, money) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [view, tracks, data, width, height, stacked, labels, measure, style, format, top, notes, lanes]
+    [view, tracks, data, width, height, stacked, labels, measure, style, format, top, notes, lanes, money]
   )
 
   const choosable = typeof onBarActivate === "function"
@@ -512,7 +521,7 @@ export const BarChart = React.forwardRef<HTMLDivElement, BarChartProps>(function
                     value: valueOf(t, active),
                     missing: t.values[active] === null,
                   }))}
-                  total={withTotal ? exact(totalAt(active), format) : undefined}
+                  total={withTotal ? exact(totalAt(active), format, money) : undefined}
                 />
               ) : null}
             </div>
@@ -525,9 +534,9 @@ export const BarChart = React.forwardRef<HTMLDivElement, BarChartProps>(function
             labelHeading={labelHeading}
             labels={categories}
             columns={[
-              ...tracks.map((t) => ({ key: t.key, label: `${t.label}${t.axis === "right" ? " (right axis)" : ""}`, cells: t.values.map((v) => exact(v, t.format ?? format)) })),
+              ...tracks.map((t) => ({ key: t.key, label: `${t.label}${t.axis === "right" ? " (right axis)" : ""}`, cells: t.values.map((v) => exact(v, t.format ?? format, money)) })),
               ...(notes.any ? [{ key: "notes", label: "Note", cells: categories.map((_, i) => notes.words(i).join(", ")) }] : []),
-              ...(withTotal ? [{ key: "total", label: "Total", cells: categories.map((_, i) => exact(totalAt(i), format)) }] : []),
+              ...(withTotal ? [{ key: "total", label: "Total", cells: categories.map((_, i) => exact(totalAt(i), format, money)) }] : []),
             ]}
           />
         </>

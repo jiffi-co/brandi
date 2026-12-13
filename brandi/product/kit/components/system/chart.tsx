@@ -40,6 +40,14 @@ export interface ChartSeries {
   format?: NumberStyle
 }
 
+/** Which currency a chart's money is in and how it is written, so "$" is never left to guess: A$ beside US$. Every figure on the chart takes it: axes, tooltip, announcement, table. */
+export interface MoneyOptions {
+  /** An ISO currency code. The product's own (lib/format-locale.js) by default. */
+  currency?: string
+  /** `symbol` ($), `narrowSymbol`, `code` (AUD 1,234) or `regional` (A$, US$). The product's own by default. */
+  currencyDisplay?: "symbol" | "narrowSymbol" | "code" | "regional"
+}
+
 /** A stretch of the x axis to shade: an outage, provisional days. The labels are the data's own, and `to` defaults to `from`. */
 export interface ChartBand {
   from: string
@@ -243,9 +251,9 @@ export function axisStyleFor(format: NumberStyle): NumberStyle {
 }
 
 /** Tick labels in the axis style, unless rounding would print two ticks alike; then the exact style. */
-export function tickLabels(ticks: number[], style: NumberStyle, exact: NumberStyle): string[] {
-  const labels = ticks.map((t) => formatNumber(t, style))
-  return new Set(labels).size === labels.length ? labels : ticks.map((t) => formatNumber(t, exact))
+export function tickLabels(ticks: number[], style: NumberStyle, exact: NumberStyle, money?: MoneyOptions): string[] {
+  const labels = ticks.map((t) => formatNumber(t, style, money))
+  return new Set(labels).size === labels.length ? labels : ticks.map((t) => formatNumber(t, exact, money))
 }
 
 /** Every nth label, so neighbours keep 8px apart. `fromEnd` keeps the last one, for time running left to right. */
@@ -809,7 +817,7 @@ export function placeNotes(items: Array<{ x0: number; x1: number; label: string 
 }
 
 /** A value as the table and the tooltip print it: exact, or "No data" when there is none. */
-export const exact = (value: number | null, format: NumberStyle) => (value === null ? "No data" : formatNumber(value, format))
+export const exact = (value: number | null, format: NumberStyle, money?: MoneyOptions) => (value === null ? "No data" : formatNumber(value, format, money))
 
 /** The parts, together, so one import brings them all and none reaches the system's index. */
 export const chart = { Legend, Table, Tooltip, Status, Swatch, Notes }

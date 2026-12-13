@@ -594,6 +594,11 @@ Each is a rule, then the cause that taught it. All of them come from the last bu
 - **Mark an outage or an event on the chart, by label.** `bands` shade a stretch and `markers` mark a point of a LineChart or
   BarChart, each by the data's own labels and each written on the chart, in the hidden table's Note column and in the point's
   announcement. The shading is not what says it: a dashed edge and the words stay in forced colours.
+- **Say which dollar.** product.json's `currencyDisplay` (`symbol` by default, `narrowSymbol`, `code`, or `regional` for A$ and US$)
+  sets how every currency figure is written, and a LineChart or BarChart takes `currency` and `currencyDisplay` of its own, so an
+  AUD business can chart US costs as US$ on the axes, the tooltip, the announcement and the hidden table alike.
+- **Mark a reference row with `emphasisRowKey`.** A quiet tint on the surface-subtle ground and a flag before the name, named for screen
+  readers (`emphasisLabel`) and badged under 640px; the row's text is held to 4.5:1 on the tint.
 - **Name lines at their ends and drop the legend with `legend: "none"`.** It goes only where the end labels are drawn; a narrow chart
   keeps its legend, so no line is left unnamed.
 - **Put a rate over amounts on the same bars.** A BarChart series with `kind: "line"` is drawn as a line over the bars; with

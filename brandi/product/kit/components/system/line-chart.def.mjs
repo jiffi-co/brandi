@@ -29,6 +29,8 @@ export default {
     { name: "format", type: "NumberStyle", default: '"number"', doc: "The exact style for the tooltip, the announcement and the hidden table." },
     { name: "axisFormat", type: "NumberStyle", doc: "The rounded style on the axis. Defaults to the compact form of format." },
     { name: "legend", type: '"auto" | "none"', default: '"auto"', doc: "none drops the legend when the lines are named at their ends (labels) instead, so the names are not said twice. Where the end labels do not fit, a narrow chart or more lines than labels allows, the legend stays: a line is never left unnamed." },
+    { name: "currency", type: "string", doc: "An ISO currency code for the chart's money, when it is not the product's own: an AUD business charting USD costs." },
+    { name: "currencyDisplay", type: '"symbol" | "narrowSymbol" | "code" | "regional"', doc: "How the currency is written on every figure of the chart (axes, tooltip, announcement, hidden table, end values): regional gives A$ and US$, so two dollars are never confused; code gives AUD 1,234. The product's own (product.json currencyDisplay, symbol by default) when unset." },
     { name: "bands", type: "ChartBand[]", doc: "Stretches of the x axis to shade, by the data's own labels: { from, to, label }, an outage or provisional days. Each is drawn with a dashed edge at each end and its label written above the plot, so it never rests on the tint, and is named in the hidden table's Note column and in each point's announcement. A band on one point is a step wide. A label the data does not have is ignored." },
     { name: "markers", type: "ChartMarker[]", doc: "Events or points on the x axis, by the data's own labels: { at, label, value? }. A line with a diamond and its label above the plot; with a value, the point itself is marked. Named like a band." },
     { name: "labelHeading", type: "string", default: '"Period"', doc: "The hidden table's first column heading, such as Month." },
@@ -66,7 +68,7 @@ export default {
       "In forced colours the lines keep their series colours, while text, gridlines and the zero line take the system's colours. The comparison takes the system's text colour, still dashed, so it stands clear of the gridlines.",
     ],
   },
-  frame: { width: 960, height: 3700 },
+  frame: { width: 960, height: 4200 },
   logic: "retry: () => {}",
   examples: [
     {
@@ -98,6 +100,13 @@ export default {
       layout: "block",
       markup: `<x-import component-from-global-scope="NS.LineChart" data="{{revenueYears}}" series="{{yearSeries}}" format="currency" label-heading="Month" legend="none" title="Direct labels"></x-import>
 <div style="width: 240px; margin-top: 24px;"><x-import component-from-global-scope="NS.LineChart" data="{{revenueYears}}" series="{{yearSeries}}" format="currency" label-heading="Month" legend="none" title="Too narrow"></x-import></div>`,
+    },
+    {
+      id: "money",
+      title: "Which dollar: US$ costs against the product's own",
+      layout: "block",
+      markup: `<x-import component-from-global-scope="NS.LineChart" data="{{usdWeeks}}" format="currency" currency="USD" currency-display="regional" label-heading="Week" title="Costs in US dollars"></x-import>`,
+      vals: { usdWeeks: weeks.map((label, i) => ({ label, value: [3100, 3300, 3250, 3600, 3900, 3800, 4200, 4500, 4400, 4900, 5200, 5600][i] })) },
     },
     {
       id: "compare",
@@ -185,6 +194,20 @@ export default {
     },
   ],
   checks: [
+    {
+      name: "A line chart in another currency writes it the same on its axis, tooltip, announcement and table",
+      example: "money",
+      async run({ page, scope, expect }) {
+        const chart = scope.locator('[data-slot="line-chart"]')
+        const ticks = (await chart.locator('[data-slot="chart-axis-label"]').allTextContents()).filter((t) => /\d/.test(t) && !/^W\d+$/.test(t))
+        expect(ticks.length >= 3 && ticks.every((t) => t.startsWith("US$")), `every axis tick reads US$ (${ticks.join(" ")})`)
+        await chart.locator('[data-slot="chart-plot"]').focus()
+        await page.keyboard.press("ArrowRight")
+        expect((await c.said(chart)).startsWith("W1: US$3,100."), `the announcement (${await c.said(chart)})`)
+        expect((await chart.locator('[data-slot="chart-tooltip"]').innerText()).replace(/\s+/g, " ").includes("US$3,100"), "the tooltip")
+        expect((await c.table(chart)).slice(1).every((r) => r[1].startsWith("US$")), "every table cell")
+      },
+    },
     {
       name: "With legend none the lines are named at their ends and the legend goes; where the end labels do not fit the legend stays",
       example: "direct",

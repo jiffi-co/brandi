@@ -188,6 +188,33 @@ describe('the number formatter', () => {
   });
 });
 
+describe('which dollar: the currency a figure is written in', () => {
+  test('a currency and how it is displayed come with the call; with neither, every figure reads as it did', () => {
+    assert.equal(formatNumber(1234, 'currency'), '$1,234');
+    assert.equal(formatNumber(1234, 'currency', { currency: 'AUD', currencyDisplay: 'symbol' }), '$1,234');
+    assert.equal(formatNumber(1234, 'currency', { currency: 'USD', currencyDisplay: 'code' }), 'USD\u00a01,234');
+    assert.equal(formatNumber(1234, 'currency', { currency: 'USD', currencyDisplay: 'narrowSymbol' }), '$1,234');
+  });
+
+  test('"regional" writes the dollar with its country, A$ and US$, in every currency style, cents only when there are cents, and a bad value reads as nothing', () => {
+    const r = (v, style, currency) => formatNumber(v, style, { currency, currencyDisplay: 'regional' });
+    assert.equal(r(1234, 'currency', 'AUD'), 'A$1,234');
+    assert.equal(r(1234.5, 'currency', 'USD'), 'US$1,234.50');
+    assert.equal(r(-1200, 'currency', 'AUD'), '-A$1,200');
+    assert.equal(r(1250000, 'compact-currency', 'AUD'), 'A$1.3M');
+    assert.equal(r(36120, 'compact-currency', 'USD'), 'US$36K');
+    assert.equal(r(1234, 'currency', 'NZD'), 'NZ$1,234');
+    // A fixed column keeps its places.
+    assert.equal(formatNumber(1234, 'currency', { currency: 'AUD', currencyDisplay: 'regional', digits: 2, fixed: true }), 'A$1,234.00');
+    // A currency with no regional form of its own reads as its symbol, never as nothing.
+    assert.equal(r(1234, 'currency', 'EUR'), '€1,234');
+    assert.equal(r(null, 'currency', 'AUD'), '');
+    assert.equal(r(NaN, 'compact-currency', 'AUD'), '');
+    // Styles that are not money are untouched.
+    assert.equal(formatNumber(1234.5, 'number', { currencyDisplay: 'regional' }), '1,234.5');
+  });
+});
+
 describe('the time formatter', () => {
   const at = (h, m) => new Date(2026, 0, 5, h, m);
   test("the kit's own way: minutes kept, a space before am or pm", () => {

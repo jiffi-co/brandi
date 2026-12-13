@@ -37,6 +37,25 @@ const amounts = (scope) => scope.locator('tbody [data-slot="data-table-cell"][da
 const checkedRows = (scope) =>
   scope.locator('[data-slot="data-table-wide"] tbody [role="checkbox"]').evaluateAll((boxes) => boxes.map((b) => b.getAttribute("aria-checked")))
 
+/** The lowest contrast of any text in a row against the row's own ground (its wash over the surface), and that text. */
+const lowestContrast = (rowLocator, surface) =>
+  rowLocator.evaluate((row, surf) => {
+    const rgba = (css) => { const m = css.match(/[\d.]+/g).map(Number); return [m[0], m[1], m[2], m[3] ?? 1] }
+    const over = (top, base) => [0, 1, 2].map((k) => top[k] * top[3] + base[k] * (1 - top[3]))
+    const lum = ([r, g, b]) => { const f = (v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b) }
+    const ground = over(rgba(getComputedStyle(row).backgroundColor), rgba(surf).slice(0, 3).concat(1))
+    let low = { ratio: 99, text: "" }
+    for (const el of row.querySelectorAll("td *, td")) {
+      const own = [...el.childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim()).map((n) => n.textContent.trim()).join(" ")
+      if (!own) continue
+      const fg = rgba(getComputedStyle(el).color)
+      const [hi, lo] = [lum(over(fg, ground)), lum(ground)].sort((a, b) => b - a)
+      const ratio = (hi + 0.05) / (lo + 0.05)
+      if (ratio < low.ratio) low = { ratio, text: own }
+    }
+    return low
+  }, surface)
+
 const MENU = [{ label: "Send reminder", icon: "Send" }, { label: "Download PDF", icon: "Download" }, "separator", { label: "Void invoice", icon: "Ban", danger: true }]
 
 const invoiceColumns = [
@@ -132,6 +151,8 @@ export default {
     { name: "footer", type: "ReactNode", doc: "Under the rows, on the subtle surface: put Pagination here." },
     { name: "cue", type: "boolean", default: "false", doc: "A table that scrolls sideways fades its right edge, so the columns beyond it are seen to exist." },
     { name: "pinFirstColumn", type: "boolean", default: "false", doc: "Pins the first column while a wide table scrolls sideways: the naming column, after the checkbox and the expander when there are any. Its cells keep the row's wash (hover, selected) over an opaque surface, so scrolled cells never show through, and a hairline marks its edge once the table scrolls. Under 640px the table is a list and there is nothing to pin." },
+    { name: "emphasisRowKey", type: "string", doc: "The key of one row the others are read against (Today, in a Bear, Today, Bull table): a quiet tint on the surface-subtle ground, and a flag before its name that reads Reference row, so it is told by more than colour. Under 640px a badge says it." },
+    { name: "emphasisLabel", type: "string", default: '"Reference row"', doc: "What the emphasised row is called, for its flag and its badge." },
     { name: "renderDetail", type: "(row: Record<string, unknown>) => ReactNode", doc: "Rows open a panel of detail under them. Each row gets a button, Details for [name], with aria-expanded and aria-controls, in front of the first column; the panel is a row of its own spanning the table. Opening a row with onRowClick is a separate press. Under 640px the same button sits at the row's end and the panel under it." },
     { name: "expandedKeys", type: "string[]", doc: "The keys of the rows open, when the page holds them." },
     { name: "defaultExpanded", type: "string[]", doc: "The keys of the rows open at first, when the table holds them." },
@@ -217,7 +238,7 @@ export default {
       "Up and Down between a list and its detail is still left to the page, as the reference left it.",
     ],
   },
-  frame: { width: 960, height: 5600 },
+  frame: { width: 960, height: 6400 },
   state: { opened: "", reminded: "", retried: 0, expanded: "" },
   logic: `openedLine: self.state.opened ? "Opened " + self.state.opened + "." : "No invoice open.",
 openInvoice: (row) => self.setState({ opened: (row.client && row.client.title) || String(row.id) }),
@@ -335,6 +356,26 @@ retriedLine: self.state.retried ? "Tried again " + self.state.retried + (self.st
       width: 660,
       markup: `<x-import component-from-global-scope="NS.DataTable" caption="Pinned subscriptions" columns="{{wideColumns}}" rows="{{wide}}" selectable="{{yes}}" default-selected="{{pinSelected}}" pin-first-column="{{yes}}"></x-import>`,
       vals: { wideColumns, wide, yes: true, pinSelected: ["w2"] },
+    },
+    {
+      id: "scenarios",
+      title: "A reference row among scenarios, and at 390px",
+      layout: "block",
+      width: 720,
+      markup: `<x-import component-from-global-scope="NS.DataTable" caption="Scenarios" columns="{{scenarioColumns}}" rows="{{scenarios}}" emphasis-row-key="today" emphasis-label="Reference"></x-import>
+<div style="width: 390px; margin-top: 24px;"><x-import component-from-global-scope="NS.DataTable" caption="Scenarios on a phone" columns="{{scenarioColumns}}" rows="{{scenarios}}" emphasis-row-key="today" emphasis-label="Reference"></x-import></div>`,
+      vals: {
+        scenarioColumns: [
+          { key: "name", label: "Scenario", type: "stack" },
+          { key: "revenue", label: "Revenue", type: "currency" },
+          { key: "margin", label: "Margin", type: "percent" },
+        ],
+        scenarios: [
+          { id: "bear", name: { title: "Bear", sub: "[Two clients leave]" }, revenue: 410000, margin: 22 },
+          { id: "today", name: { title: "Today", sub: "[As the books stand]" }, revenue: 520000, margin: 31 },
+          { id: "bull", name: { title: "Bull", sub: "[Three clients sign]" }, revenue: 690000, margin: 36 },
+        ],
+      },
     },
     {
       id: "expandable",
@@ -614,27 +655,33 @@ retriedLine: self.state.retried ? "Tried again " + self.state.retried + (self.st
         await wide.locator('tbody tr[data-key="1044"] [role="checkbox"]').click()
         await page.mouse.move(0, 0)
         const surface = await roleValue(page, "surface", "backgroundColor")
-        const worst = (key) =>
-          wide.locator(`tbody tr[data-key="${key}"]`).evaluate((row, surf) => {
-            const rgba = (css) => { const m = css.match(/[\d.]+/g).map(Number); return [m[0], m[1], m[2], m[3] ?? 1] }
-            const over = (top, base) => [0, 1, 2].map((k) => top[k] * top[3] + base[k] * (1 - top[3]))
-            const lum = ([r, g, b]) => { const f = (v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b) }
-            const ground = over(rgba(getComputedStyle(row).backgroundColor), rgba(surf).slice(0, 3).concat(1))
-            let low = { ratio: 99, text: "" }
-            for (const el of row.querySelectorAll("td *, td")) {
-              const own = [...el.childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim()).map((n) => n.textContent.trim()).join(" ")
-              if (!own) continue
-              const fg = rgba(getComputedStyle(el).color)
-              const [hi, lo] = [lum(over(fg, ground)), lum(ground)].sort((a, b) => b - a)
-              const ratio = (hi + 0.05) / (lo + 0.05)
-              if (ratio < low.ratio) low = { ratio, text: own }
-            }
-            return low
-          }, surface)
+        const worst = (key) => lowestContrast(wide.locator(`tbody tr[data-key="${key}"]`), surface)
         const open = await worst("1043")
         const selected = await worst("1044")
         expect.atLeast(Number(open.ratio.toFixed(2)), 4.5, `the open row's "${open.text}"`)
         expect.atLeast(Number(selected.ratio.toFixed(2)), 4.5, `the selected row's "${selected.text}"`)
+      },
+    },
+    {
+      name: "The reference row is tinted and flagged before its name, named for screen readers and as a badge on a phone, and its text holds 4.5:1 on the tint in both themes",
+      example: "scenarios",
+      themes: ["light", "dark"],
+      async run({ page, scope, expect }) {
+        const wide = scope.locator('[data-slot="data-table-wide"]').first()
+        const today = wide.locator('tbody tr[data-key="today"]')
+        expect.equal(await today.getAttribute("data-emphasis"), "true", "the row says it is the reference")
+        expect.equal(await wide.locator("tbody tr[data-emphasis]").count(), 1, "and only one does")
+        expect.equal(await today.locator('[data-slot="data-table-cell"]').first().locator("svg").count(), 1, "a flag before its name, a shape and not a colour")
+        expect.equal((await today.locator('[data-slot="data-table-cell"]').first().locator(".sr-only").textContent()).trim(), "Reference:", "named for screen readers")
+        const surface = await roleValue(page, "surface", "backgroundColor")
+        const tint = await today.evaluate((el) => getComputedStyle(el).backgroundColor)
+        const bear = await wide.locator('tbody tr[data-key="bear"]').evaluate((el) => getComputedStyle(el).backgroundColor)
+        expect(tint !== bear, `a quiet tint (${tint} against ${bear})`)
+        await page.mouse.move(0, 0)
+        const low = await lowestContrast(today, surface)
+        expect.atLeast(Number(low.ratio.toFixed(2)), 4.5, `the reference row's "${low.text}"`)
+        const phone = scope.locator('[data-slot="data-table-list"]').nth(1)
+        expect.equal((await phone.locator('[data-key="today"]').innerText()).includes("Reference"), true, "under 640px a badge carries it")
       },
     },
     {
