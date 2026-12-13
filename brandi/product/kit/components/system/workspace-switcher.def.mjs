@@ -125,6 +125,19 @@ export default {
       },
     },
     {
+      name: "The account button's visible text holds its words apart, so it stays inside the accessible name (WCAG 2.5.3)",
+      example: "rail",
+      async run({ scope, expect }) {
+        // axe's label-content-name-mismatch: the visible text, lower-cased and stripped of punctuation, must sit inside the name
+        // stripped the same way. Two lines with no space between them ("Alex FixtureOwner") never do, and a bracketed sample name hides it.
+        const flat = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, "").replace(/\s+/g, " ").trim()
+        const button = scope.getByRole("button", { name: TRIGGER })
+        const [text, label] = await button.evaluate((el) => [el.textContent, el.getAttribute("aria-label")])
+        expect(/\S \S/.test(text), `the two lines are written with a space between them (${JSON.stringify(text)})`)
+        expect(flat(label).includes(flat(text)), `"${flat(text)}" is inside the name "${flat(label)}"`)
+      },
+    },
+    {
       name: "The account button is named [name], [workspace], [role], account menu, and shows the current workspace",
       example: "rail",
       async run({ scope, expect }) {

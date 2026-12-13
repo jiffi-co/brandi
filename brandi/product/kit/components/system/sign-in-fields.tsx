@@ -178,6 +178,8 @@ export interface SignInFieldsProps {
   codeError?: React.ReactNode
   /** The email to start with, such as the one the person signed in with last time. */
   defaultEmail?: string
+  /** The example in the empty email field. "[name]@example.com", the kit's sample, unless the product gives its own; "" shows none. */
+  emailPlaceholder?: string
   /** The rule a new password meets, shown under it. "At least 12 characters." by default. */
   passwordRule?: string
   /** The shortest new password accepted. 12 by default. */
@@ -204,7 +206,7 @@ export interface SignInFieldsProps {
  * its own form and button.
  */
 export const SignInFields = React.forwardRef<HTMLDivElement, SignInFieldsProps>(function SignInFields(
-  { mode = "password", emailError, passwordError, codeError, defaultEmail, passwordRule, minLength = 12, codeLength = 6, sentTo, forgotHref, onCodeComplete, onChange, size = "lg", className, style },
+  { mode = "password", emailError, passwordError, codeError, defaultEmail, emailPlaceholder = "[name]@example.com", passwordRule, minLength = 12, codeLength = 6, sentTo, forgotHref, onCodeComplete, onChange, size = "lg", className, style },
   ref
 ) {
   const values = React.useRef({ email: defaultEmail ?? "", password: "", code: "" })
@@ -235,7 +237,7 @@ export const SignInFields = React.forwardRef<HTMLDivElement, SignInFieldsProps>(
           inputMode="email"
           autoCapitalize="none"
           spellCheck={false}
-          placeholder="[name]@example.com"
+          placeholder={emailPlaceholder || undefined}
           defaultValue={defaultEmail}
           size={size}
           onChange={(event) => tell("email", event.target.value)}

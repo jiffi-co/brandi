@@ -3383,6 +3383,79 @@
     "file": "skills/product-system/references/07-starter.md",
     "heading": "Focus, in every component"
    }
+  },
+  {
+   "id": "L183",
+   "broke": "SignInFields hard-coded \"[name]@example.com\" in the email field, which a real product's sign-in cannot show, and the Enviz app patched the DOM after hydration to remove it. emailPlaceholder now sets it, the kit's sample stays the default, and an empty string shows none.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "SignInFields",
+     "name": "The email field shows the kit's sample until the product gives its own, and shows none when given an empty one"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L184",
+   "broke": "The account button on the rail failed axe's label-content-name-mismatch: its name and role sat in two spans with no space between them, so its visible text read as one word run against the accessible name, and the kit's bracketed sample names hid it. The two lines are now written with a space, and the check strips punctuation as axe does.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "Sidebar",
+     "name": "The account button's visible text holds its words apart, so it stays inside the accessible name (WCAG 2.5.3)"
+    },
+    {
+     "kind": "check",
+     "component": "WorkspaceSwitcher",
+     "name": "The account button's visible text holds its words apart, so it stays inside the accessible name (WCAG 2.5.3)"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L185",
+   "broke": "RouteFocus moved focus to main on first load in development, drawing a ring round the whole page: it skipped the first render with a flag, and React StrictMode runs the effect twice, so the second run focused main. It now moves focus only when the path differs from the one it last saw.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "starter",
+     "name": "A page loaded fresh leaves focus alone: main is not focused until a client navigation moves it"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L186",
+   "broke": "The rail's ProductLockup cut a two-word product name with an ellipsis beside the mark at 240px, so the product's own name was not whole on screen and the app stacked the lockup by hand. The name wraps now, and drops under the mark with its hairline when there is no room beside it.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "ProductLockup",
+     "name": "A long name wraps and is never cut with an ellipsis, and the lockup stays inside the rail"
+    },
+    {
+     "kind": "check",
+     "component": "ProductLockup",
+     "name": "A two-word name fits a 208px rail whole, and drops under the mark with its hairline when there is no room beside it"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
   }
  ]
 }

@@ -476,7 +476,7 @@ reads. That agrees while the shell fills the window.
 
 | Composite | Contract |
 | --- | --- |
-| `RouteFocus` | After a client navigation, moves focus to `#main`, so keyboard and screen-reader users start at the top of the new page. Skips the first render. Rendered once in the root layout, inside Suspense, because it reads the path. Needs `<main id="main" tabIndex={-1}>` in the shell and in every full-page state |
+| `RouteFocus` | After a client navigation, moves focus to `#main`, so keyboard and screen-reader users start at the top of the new page. Never moves it on first load, only when the path changes. Rendered once in the root layout, inside Suspense, because it reads the path. Needs `<main id="main" tabIndex={-1}>` in the shell and in every full-page state |
 | `PageHeader` | Breadcrumbs, the title, one line of description capped at the measure, meta badges (status, the sample-data badge), actions, `primaryAction`, and tabs as children. The title is the page's one `h1`, focusable from script only (`tabIndex={-1}`, `data-slot="page-title"`). `primaryAction` sits last among the actions and moves to the shell's foot bar on phones. `focusPageTitle()` puts focus on the title after an action removes the control people pressed, unless focus is already somewhere useful |
 | `Breadcrumbs` | From two levels deep. A `nav` named Breadcrumb over an ordered list. The last item is the current page (`aria-current="page"`), and every link has a 24px target. A name cut short keeps a route to the full text that works without a mouse. The last starter relied on `title`, which needs one (`03-fundamentals-first.md`) |
 | `MetricCard`, `Delta` | MetricCard shows what is counted, the figure through the formatter, the change, what it is compared with, and a footnote. Its state is `ready`, `loading`, or `unavailable` when a source is down, which says so instead of drawing a zero nobody measured. A container query drops the figure to the smaller style when the card itself is narrow. In Delta the arrow gives the direction and the colour the judgement, and screen readers hear both in words ("Up 6.2%, better vs last month"). Costs and churn are `goodWhen="down"`. Rates change in points |
@@ -547,6 +547,9 @@ Each is a rule, then the cause that taught it. All of them come from the last bu
 
 ### In Next.js
 
+- **Move focus only when the path changes from the one the page loaded on.** `RouteFocus` used a first-render flag, and React
+  StrictMode (`next dev`) runs an effect twice, so the second run focused `<main>` on first load and drew a ring round the whole
+  page. It now remembers the path it last saw and moves focus only when that changes.
 - **Add a `turbopack` block to `next.config.ts` and it survives `--kit`.** An app that takes the starter as source tells
   Turbopack where the project root is (`turbopack: { root: ... }`). The kit's copy replaced the file and dropped the line, and the
   build then picked the wrong root until someone restored it by hand, every round. `$A product starter --kit` now carries the block
@@ -570,6 +573,18 @@ Each is a rule, then the cause that taught it. All of them come from the last bu
   status. Next.js shows the not-found page with `noindex`, but monitors and API clients get a 200.
   An internal tool can accept that as a recorded deviation (`08-quality-gates.md`). Anything else
   checks before anything suspends, or in `proxy`.
+
+### In the components
+
+- **Write a space between two lines of text in one control.** An account button showed a name and a role in two spans with no
+  space between them, so its visible text read "Alex FixtureOwner" and axe's label-content-name-mismatch (WCAG 2.5.3) failed
+  it against the accessible name "Alex Fixture, Owner, account menu". The kit's bracketed sample names hid it: the check now
+  strips punctuation as axe does, and a real name is what trips it.
+- **Let a product give its own sample.** SignInFields hard-coded "[name]@example.com" in the email field, which no real
+  sign-in wants. `emailPlaceholder` sets it, and `""` shows none.
+- **Wrap the product's name in the lockup, never cut it.** The rail's lockup cut "Command Centre" with an ellipsis beside the mark
+  at 240px, and the product stacked it by hand. The name wraps, and drops under the mark with its hairline when even two
+  lines will not fit beside it.
 
 ### In shadcn, Tailwind and the libraries
 

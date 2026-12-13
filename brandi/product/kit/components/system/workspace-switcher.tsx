@@ -50,6 +50,8 @@ export const accountButton = React.forwardRef<HTMLButtonElement, AccountButtonPr
       <Avatar name={user.name} src={user.src} size={32} aria-hidden="true" />
       <span className="flex min-w-0 flex-1 flex-col @max-[160px]/rail:hidden">
         <span className="type-label wrap-break-word text-rail-text-strong">{user.name}</span>
+        {/* A space between the lines, so the visible text reads "Alex Fixture Enviz" and stays inside the button's name (WCAG 2.5.3). */}
+        {detail ? " " : null}
         {detail ? <span className="type-meta wrap-break-word text-rail-text">{detail}</span> : null}
       </span>
       <Icon name="ChevronsUpDown" className="text-rail-muted @max-[160px]/rail:hidden" />
