@@ -217,6 +217,20 @@ const checks = [
     },
   },
   {
+    name: "A page loaded fresh leaves focus alone: main is not focused until a client navigation moves it",
+    viewport: DESKTOP,
+    async run({ page, expect }) {
+      for (const route of ["/jobs", "/"]) {
+        await open(page, route)
+        // Under React StrictMode (next dev) an effect runs twice, and a first-render flag let the second run focus main and draw a ring round the page.
+        await page.waitForTimeout(500)
+        expect.equal(await page.evaluate(() => document.activeElement?.id === "main"), false, `${route} loaded with focus on main`)
+      }
+      await press(page, page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^Jobs/ }))
+      await landed(page, "/jobs")
+    },
+  },
+  {
     name: "Cmd or Ctrl K opens the command menu from anywhere; running a command lands focus on main, Escape gives it back",
     viewport: DESKTOP,
     async run({ page, expect }) {

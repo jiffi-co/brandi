@@ -191,6 +191,39 @@ export function solveForContrast(seed, against, min, { margin = MARGIN, mode = '
 }
 
 /**
+ * The fill of the rail's current item when it has no bar to carry the state (nav.current "fill"): the nearest lightness
+ * to the selected step that holds 3:1 against the rail (WCAG 1.4.11) while the label keeps 4.5:1 on it. Looked for
+ * away from the rail in the direction its hover steps (lighter on a dark rail, darker on a light one), then the other
+ * way. Null when neither reaches both.
+ */
+export function solveCurrentFill({ rail, label, seed }) {
+  const c = toOklch(seed);
+  const h = safeHue(toOklch(rail).h);
+  const from = toOklch(rail).L;
+  const at = (L) => oklchToHex(gamutMapOklch({ L, C: c.C, h }));
+  // The floors themselves with a rounding margin of 0.02, not the generator's 0.1: on a dark rail the fill has to sit
+  // between 3:1 above the rail and 4.5:1 under a white label, a window under 0.02 of luminance wide on a rail of
+  // luminance 0.02, and the larger margin closes it.
+  const need = FLOORS['non-text'] + 0.02;
+  const textNeed = FLOORS.text + 0.02;
+  for (const end of from < 0.5 ? [1, 0] : [0, 1]) {
+    if (contrastRatio(at(end), rail) < need) continue;
+    // The quietest fill that clears 3:1: the label only gets worse the further the fill goes, so if it fails here it fails everywhere.
+    let near = from;
+    let far = end;
+    for (let i = 0; i < 40; i += 1) {
+      const mid = (near + far) / 2;
+      if (contrastRatio(at(mid), rail) >= need) far = mid;
+      else near = mid;
+    }
+    const hex = at(far);
+    const read = contrastRatio(label, hex);
+    if (read >= textNeed) return { hex, apart: contrastRatio(hex, rail), read };
+  }
+  return null;
+}
+
+/**
  * Which way a fill's states move, decided once per fill: away from the label's lightness, which keeps or gains
  * contrast, unless the deepest state (selected, STEP.selected) cannot be reached that way with a little room to
  * spare; then towards it. A dark navy cannot get far enough darker to be seen (1.16:1 against black at most), and
@@ -263,7 +296,7 @@ export const SERIES_COUNT = 6;
  */
 export const PRODUCT_ROLES = Object.freeze([
   'canvas', 'surface', 'surface-subtle', 'surface-sunken', 'surface-raised', 'surface-inverse', 'scrim',
-  'rail', 'rail-text', 'rail-text-strong', 'rail-muted', 'rail-hover', 'rail-selected', 'rail-line', 'rail-edge', 'rail-focus',
+  'rail', 'rail-text', 'rail-text-strong', 'rail-muted', 'rail-hover', 'rail-selected', 'rail-current', 'rail-line', 'rail-edge', 'rail-focus',
   'text-strong', 'text', 'text-muted', 'text-subtle', 'text-inverse',
   'link', 'link-hover',
   'line', 'line-strong', 'line-control',
@@ -296,7 +329,7 @@ const hexOf = (c) => (typeof c === 'string' ? c : c?.hex);
  * for primary, brand, highlight, canvas, focus and rail. Anything not decided is
  * derived, and derived values are solved to pass.
  */
-function themeValues(system, mode, roles, ai, brandInk) {
+function themeValues(system, mode, roles, ai, brandInk, navCurrent = 'bar') {
   const light = mode === 'light';
   const N = steps(system.palettes.neutral[mode]);
   const B = steps(system.palettes.brand[mode]);
@@ -308,6 +341,13 @@ function themeValues(system, mode, roles, ai, brandInk) {
   const solve = (role, seed, against, min, mode = 'nearest') => {
     const r = solveForContrast(seed, against, min, { mode });
     if (r.short) notes.push(`${role} (${mode}) cannot reach ${min}:1 against all of its backgrounds; best is ${r.ratio.toFixed(2)}:1.`);
+    return r.hex;
+  };
+
+  // The fill of the current rail item, or the error that says which rail cannot have one.
+  const currentFill = (rail, label, seed) => {
+    const r = solveCurrentFill({ rail, label, seed });
+    if (!r) throw new RangeError(`nav.current "fill": the ${mode} rail ${rail} cannot hold 3:1 against the rail and 4.5:1 for its label ${label} on one fill. Use nav.current "bar", or change the rail.`);
     return r.hex;
   };
 
@@ -460,11 +500,13 @@ function themeValues(system, mode, roles, ai, brandInk) {
     }
     v['rail-hover'] = railStates.hover;
     v['rail-selected'] = railStates.selected;
+    v['rail-current'] = navCurrent === 'fill' ? currentFill(v.rail, words, railStates.selected) : '{rail-selected}';
     v['rail-line'] = railStates.line;
     // The rail's edge against the page. Where the two already stand apart (3:1) its own line will do; where they sit
     // close, the page's hairline, which shows against both. A black rail on a near-black canvas had a 1.06:1 edge.
     v['rail-edge'] = contrastRatio(v.rail, v.canvas) >= FLOORS['non-text'] ? v['rail-line'] : '{line}';
     const railGrounds = [v.rail, v['rail-hover'], v['rail-selected']];
+    const currentGrounds = navCurrent === 'fill' ? [...railGrounds, v['rail-current']] : railGrounds;
     const mutedGrounds = [v.rail, v['rail-hover']];
     // A rail that carries colour takes its words in its own hue, as tints of it: the rail's chroma, held between
     // 0.05 and 0.08 so a vivid rail's tints stay quiet, and raised a step at a time while the solved value still
@@ -487,11 +529,12 @@ function themeValues(system, mode, roles, ai, brandInk) {
     v['rail-muted'] = coloured
       ? tinted('rail-muted', darkRail ? 0.8 : 0.4, mutedGrounds, FLOORS.text, 'floor')
       : solve('rail-muted', mix(v.rail, v['rail-text'], 0.55), mutedGrounds, FLOORS.text, 'floor');
-    v['rail-focus'] = solve('rail-focus', v.highlight, railGrounds, FLOORS['non-text']);
+    v['rail-focus'] = solve('rail-focus', v.highlight, currentGrounds, FLOORS['non-text']);
   } else {
     v.rail = '{surface}';
     v['rail-hover'] = '{hover}';
     v['rail-selected'] = '{selected}';
+    v['rail-current'] = navCurrent === 'fill' ? currentFill(v.surface, v['text-strong'], v.selected) : '{selected}';
     v['rail-line'] = '{line}';
     v['rail-edge'] = '{line}';
     v['rail-text'] = '{text-muted}';
@@ -515,7 +558,7 @@ function themeValues(system, mode, roles, ai, brandInk) {
  * degrees of the assistant's violet, the gap the series keep from each other, where a chart line read as
  * something the assistant made. The audit reports neighbours that collapse under a colour-vision deficiency.
  */
-function chartSeries(system, themes, avoid) {
+function chartSeries(system, themes, avoid, { lead = [], assistantHueAllowed = false } = {}) {
   const modes = Object.keys(themes);
   const seed = hexOf(system.palettes.brand.light.steps[8]);
   // More candidates than slots, so a palette short of distinct hues never wraps around.
@@ -524,14 +567,19 @@ function chartSeries(system, themes, avoid) {
   const accentSeeds = Object.keys(system.palettes).filter((k) => /^accent\d+$/.test(k))
     .map((k) => hexOf(system.palettes[k].light.steps[8]));
   const aiColours = modes.flatMap((m) => [themes[m].values.ai, themes[m].values['ai-solid']]);
-  const keptOff = [...avoid, ...aiColours].map((c) => safeHue(toOklch(c).h));
+  const keptOff = [...avoid, ...(assistantHueAllowed ? [] : aiColours)].map((c) => safeHue(toOklch(c).h));
   const barred = (c) => keptOff.some((h) => hueGap(h, safeHue(toOklch(c).h)) < 25);
   const palette = [];
+  // charts.lead: colours the brand wants first in the chart, in order (its purple and royal, say). They go in as given,
+  // then the rest fill in, skipping any hue too near a lead.
+  for (const c of lead) if (palette.length < SERIES_COUNT && !palette.includes(c)) palette.push(c);
   for (const c of [generated[0], ...accentSeeds, ...generated.slice(1)]) {
     const h = safeHue(toOklch(c).h);
     if (!barred(c) && palette.length < SERIES_COUNT && palette.every((p) => hueGap(safeHue(toOklch(p).h), h) >= 25)) palette.push(c);
   }
-  for (const c of generated) if (!barred(c) && palette.length < SERIES_COUNT && !palette.includes(c)) palette.push(c);
+  // The fill-in keeps clear of the leads: a lead is the brand's own, and a sixth series a few degrees from it reads as it.
+  const clearOfLeads = (c) => lead.every((l) => hueGap(safeHue(toOklch(l).h), safeHue(toOklch(c).h)) >= 20);
+  for (const c of generated) if (!barred(c) && clearOfLeads(c) && palette.length < SERIES_COUNT && !palette.includes(c)) palette.push(c);
   // Two candidates can solve to one colour in either theme; the next candidate takes the slot in both instead. Last
   // come spares a twelfth of the circle apart, past the colour-vision-safe set: the audit reports any neighbours they
   // leave hard to tell apart, which beats a chart with two series in one colour. Those 25 degrees clear of the hues
@@ -539,7 +587,9 @@ function chartSeries(system, themes, avoid) {
   const baseHue = safeHue(toOklch(seed).h);
   const spares = Array.from({ length: 12 }, (_, k) => oklchToHex(gamutMapOklch({ L: 0.56, C: 0.13, h: (baseHue + 15 + k * 30) % 360 })));
   const spaced = (c) => palette.every((p) => hueGap(safeHue(toOklch(p).h), safeHue(toOklch(c).h)) >= 25);
-  const candidates = [...new Set([...palette, ...generated, ...spares.filter(spaced), ...spares])].filter((c) => !barred(c));
+  // Hues 25 degrees or more clear of every colour already taken come first, so a sixth series never sits on a lead.
+  const rest = [...new Set([...generated, ...spares.filter(spaced), ...spares])].filter((c) => !palette.includes(c));
+  const candidates = [...new Set([...palette, ...rest.filter(spaced), ...rest.filter((c) => !spaced(c))])].filter((c) => !barred(c));
   const solveIn = (m, role, c) => {
     const { values: v, notes } = themes[m];
     const r = solveForContrast(c, [v.surface, v['surface-subtle']], FLOORS['non-text']);
@@ -589,7 +639,8 @@ const USAGE = {
   'rail-text-strong': 'The selected item and the product name on the rail.',
   'rail-muted': 'Group labels and quiet counts on the rail.',
   'rail-hover': 'A hovered rail item.',
-  'rail-selected': 'The current rail item.',
+  'rail-selected': 'The selected rail item: the current page, and the hover-sized step beneath it.',
+  'rail-current': 'The current page on the rail. The selected item with a bar; with nav.current "fill", its own fill, solved to 3:1 against the rail with its label at 4.5:1 on it.',
   'rail-line': 'Dividers on the rail.',
   'rail-edge': 'The rail\'s edge against the page: its own line where the rail stands well apart from the canvas, the page\'s hairline where the two sit close.',
   'rail-focus': 'The focus ring on the rail, which needs its own colour when the rail is dark.',
@@ -634,7 +685,7 @@ const statusUsage = (s) => ({
 });
 
 /** The pairs each token is measured against. */
-function contrastFor(name, { railDecided }) {
+function contrastFor(name, { railDecided, navCurrent = 'bar' }) {
   const textOn = (on, min = FLOORS.text) => [{ on, min, kind: 'text' }];
   const nonText = (on) => [{ on, min: FLOORS['non-text'], kind: 'non-text' }];
   // A state against the colour it changes: not a contrast floor, the least step an eye can see.
@@ -663,9 +714,11 @@ function contrastFor(name, { railDecided }) {
   if (STATUS_FAMILIES.includes(name)) return textOn(['surface', 'surface-subtle', 'canvas', `${name}-surface`]);
   if (/^series-\d+$/.test(name)) return nonText(['surface', 'surface-subtle']);
   if (railDecided) {
-    if (name === 'rail-text' || name === 'rail-text-strong') return textOn(['rail', 'rail-hover', 'rail-selected']);
+    if (name === 'rail-text') return textOn(['rail', 'rail-hover', 'rail-selected']);
+    if (name === 'rail-text-strong') return textOn(['rail', 'rail-hover', 'rail-selected', 'rail-current']);
+    if (name === 'rail-current') return navCurrent === 'fill' ? nonText(['rail']) : step(['rail'], STEP.selected);
     if (name === 'rail-muted') return textOn(['rail', 'rail-hover']);
-    if (name === 'rail-focus') return nonText(['rail', 'rail-hover', 'rail-selected']);
+    if (name === 'rail-focus') return nonText(['rail', 'rail-hover', 'rail-selected', 'rail-current']);
     if (name === 'rail-hover') return step(['rail'], STEP.hover);
     if (name === 'rail-selected') return step(['rail'], STEP.selected);
     if (name === 'rail-line') return step(['rail'], STEP.line);
@@ -674,12 +727,15 @@ function contrastFor(name, { railDecided }) {
 }
 
 /** The type styles a working screen needs, sized for density rather than reading. */
-function typeGroups({ displayForTitles, displayCase = null, oneFamily = false }) {
+function typeGroups({ displayForTitles, displayCase = null, oneFamily = false, headingWeight = null, labelFace = null }) {
+  // A brand whose headings are not bold (Medium 500, say) names the weight in product.json's headingWeight; every heading
+  // and figure style takes it. The default stays the kit's 700.
+  const hw = headingWeight ?? 700;
   // A display face sets titles at its own 400. A brand whose display face is its body face has no display
   // weight to keep, so its titles take the headings' 700: at 400 a proof run's every title read Regular.
   const display = displayForTitles
-    ? { family: 'display', fontWeight: oneFamily ? 700 : 400 }
-    : { family: 'sans', fontWeight: 700 };
+    ? { family: 'display', fontWeight: oneFamily ? hw : 400 }
+    : { family: 'sans', fontWeight: hw };
   // A display face the brand only ever sets in capitals is set in capitals here too, opened up a little,
   // because capitals set at a lower-case face's tight tracking crowd.
   const caps = displayForTitles && displayCase === 'upper';
@@ -702,17 +758,20 @@ function typeGroups({ displayForTitles, displayCase = null, oneFamily = false })
       family: 'sans',
       note: 'Body 14/20 is the default at every width, phones included: interface text is labels, rows and values, not reading. Reading text is body-lg.',
       styles: [
-        { name: 'heading-lg', fontSize: '20px', lineHeight: '28px', fontWeight: 700, letterSpacing: '-0.01em', usage: 'Dialog and section headings.' },
-        { name: 'heading', fontSize: '16px', lineHeight: '24px', fontWeight: 700, letterSpacing: '-0.01em', usage: 'Card headings.' },
-        { name: 'heading-sm', fontSize: '14px', lineHeight: '20px', fontWeight: 700, letterSpacing: '-0.005em', usage: 'Small headings inside cards.' },
-        { name: 'kpi', fontSize: '32px', lineHeight: '36px', fontWeight: 700, letterSpacing: '-0.02em', usage: 'Headline figures. Tabular figures.' },
-        { name: 'kpi-sm', fontSize: '22px', lineHeight: '28px', fontWeight: 700, letterSpacing: '-0.01em', usage: 'Secondary figures. Tabular figures.' },
+        { name: 'heading-lg', fontSize: '20px', lineHeight: '28px', fontWeight: hw, letterSpacing: '-0.01em', usage: 'Dialog and section headings.' },
+        { name: 'heading', fontSize: '16px', lineHeight: '24px', fontWeight: hw, letterSpacing: '-0.01em', usage: 'Card headings.' },
+        { name: 'heading-sm', fontSize: '14px', lineHeight: '20px', fontWeight: hw, letterSpacing: '-0.005em', usage: 'Small headings inside cards.' },
+        { name: 'kpi', fontSize: '32px', lineHeight: '36px', fontWeight: hw, letterSpacing: '-0.02em', usage: 'Headline figures. Tabular figures.' },
+        { name: 'kpi-sm', fontSize: '22px', lineHeight: '28px', fontWeight: hw, letterSpacing: '-0.01em', usage: 'Secondary figures. Tabular figures.' },
         { name: 'body-lg', fontSize: '16px', lineHeight: '24px', fontWeight: 400, letterSpacing: '-0.005em', usage: 'Reading: assistant answers, notes, help.' },
         { name: 'body', fontSize: '14px', lineHeight: '20px', fontWeight: 400, usage: 'The default interface size.' },
         { name: 'label', fontSize: '14px', lineHeight: '20px', fontWeight: 500, usage: 'Buttons, fields, navigation and tabs.' },
         { name: 'meta', fontSize: '13px', lineHeight: '18px', fontWeight: 400, usage: 'Secondary text.' },
         { name: 'caption', fontSize: '12px', lineHeight: '16px', fontWeight: 500, usage: 'Captions and small labels.' },
-        { name: 'eyebrow', fontSize: '11px', lineHeight: '16px', fontWeight: 700, letterSpacing: '0.06em', usage: 'Table heads, rail groups and menu groups. Uppercase by style, sentence case in the source.' },
+        // A brand with a label face (Sora, say) sets its eyebrows in it, at the Medium the face is drawn for.
+        labelFace
+          ? { name: 'eyebrow', family: 'label', fontSize: '11px', lineHeight: '16px', fontWeight: 500, letterSpacing: '0.06em', usage: 'Table heads, rail groups and menu groups. Uppercase by style, sentence case in the source. Set in the brand\'s label face.' }
+          : { name: 'eyebrow', fontSize: '11px', lineHeight: '16px', fontWeight: 700, letterSpacing: '0.06em', usage: 'Table heads, rail groups and menu groups. Uppercase by style, sentence case in the source.' },
       ],
     },
     {
@@ -1037,7 +1096,8 @@ export function checkDirections(directions, brandHex) {
   });
 }
 
-export function buildProductTokens(system, { name = 'Product system', brandColours: brandColoursIn = null, roles: rolesIn = {}, displayForTitles = true, displayCase = null, charts = {}, source = null, fonts: fontFiles = [], shape = {}, directions = [], motion = null } = {}) {
+export function buildProductTokens(system, { name = 'Product system', brandColours: brandColoursIn = null, roles: rolesIn = {}, displayForTitles = true, displayCase = null, charts = {}, source = null, fonts: fontFiles = [], shape = {}, directions = [], motion = null, headingWeight = null, labelFace = null, navCurrent = 'bar' } = {}) {
+  if (navCurrent !== 'bar' && navCurrent !== 'fill') throw new RangeError(`nav.current ${JSON.stringify(navCurrent)} must be "bar" or "fill"`);
   if (!system?.palettes?.brand || !system?.palettes?.neutral) throw new TypeError('buildProductTokens needs a resolved brandi system');
 
   // Decided values arrive as people write them: "#fff" as often as "#FFFFFF",
@@ -1101,9 +1161,9 @@ export function buildProductTokens(system, { name = 'Product system', brandColou
   const brandInk = darkCandidates.filter((h) => toOklch(h).L < 0.3).sort((a, b) => toOklch(a).L - toOklch(b).L)[0] ?? null;
   // charts.avoid: colours the brand keeps off one theme's grounds (a pink barred from dark, say).
   const avoid = (m) => (charts?.avoid?.[m] ?? []).map(expand).filter(Boolean);
-  const light = themeValues(system, 'light', roles, ai, brandInk);
-  const dark = themeValues(system, 'dark', roles, ai, brandInk);
-  chartSeries(system, { light, dark }, [...avoid('light'), ...avoid('dark')]);
+  const light = themeValues(system, 'light', roles, ai, brandInk, navCurrent);
+  const dark = themeValues(system, 'dark', roles, ai, brandInk, navCurrent);
+  chartSeries(system, { light, dark }, [...avoid('light'), ...avoid('dark')], { lead: (charts?.lead ?? []).map(expand).filter(Boolean), assistantHueAllowed: charts?.assistantHueAllowed === true });
   const railDecided = Boolean(roles.rail?.light || roles.rail?.dark);
   // A tag on a hue the brand keeps off either theme's grounds is never handed out by a name's hash (an avatar's
   // tint): a person cannot choose their name, so a tint the brand bars anywhere is left out of the draw everywhere.
@@ -1120,7 +1180,7 @@ export function buildProductTokens(system, { name = 'Product system', brandColou
       dark: role === 'chart-track' ? '{surface-sunken}' : dark.values[role],
     },
     usage: usage[role] ?? (/^series-/.test(role) ? 'A chart series, in fixed order. 3:1 on a card.' : /^tag-/.test(role) ? 'A quiet category fill on the matching series hue, for places an outline does not fit (a calendar block, a board card). The Tag component itself is outlined, with the series colour as its dot, so it never looks like a status badge.' : ''),
-    contrast: contrastFor(role, { railDecided }),
+    contrast: contrastFor(role, { railDecided, navCurrent }),
   }));
 
   // Shadows: tinted with the brand's ink in light, where a black shadow over a
@@ -1144,6 +1204,8 @@ export function buildProductTokens(system, { name = 'Product system', brandColou
     display: [fonts.display, fonts.display ? displayFallback(fonts.display) : FALLBACK.display].filter(Boolean).map((f, i) => (i === 0 && fonts.display ? quote(f) : f)).join(', '),
     sans: [fonts.body, FALLBACK.sans].filter(Boolean).map((f, i) => (i === 0 && fonts.body ? quote(f) : f)).join(', '),
     mono: [fonts.mono, FALLBACK.mono].filter(Boolean).map((f, i) => (i === 0 && fonts.mono ? quote(f) : f)).join(', '),
+    // The brand's label face, when product.json names one: small labels and eyebrows, never body or titles.
+    ...(labelFace ? { label: `${quote(labelFace)}, ${FALLBACK.sans}` } : {}),
   };
 
   const notes = [...light.notes, ...dark.notes];
@@ -1157,6 +1219,7 @@ export function buildProductTokens(system, { name = 'Product system', brandColou
       source,
       roles: Object.fromEntries(Object.entries(roles).filter(([, val]) => val)),
       avoidTags,
+      navCurrent,
       notes,
     },
     color: {
@@ -1167,7 +1230,7 @@ export function buildProductTokens(system, { name = 'Product system', brandColou
     type: {
       fonts: checkFonts(fontFiles),
       families,
-      groups: typeGroups({ displayForTitles, displayCase, oneFamily: Boolean(fonts.display && fonts.body && fonts.display.trim().toLowerCase() === fonts.body.trim().toLowerCase()) }),
+      groups: typeGroups({ displayForTitles, displayCase, headingWeight, labelFace, oneFamily: Boolean(fonts.display && fonts.body && fonts.display.trim().toLowerCase() === fonts.body.trim().toLowerCase()) }),
     },
     spacing: {
       note: '4px base, aligned with Tailwind, so p-5 in code is space-5 in a design. Use the steps; never invent a gap.',
@@ -1244,7 +1307,7 @@ export function buildProductTokens(system, { name = 'Product system', brandColou
         if (v === null) delete merged[role];
         else merged[role] = { ...roles[role], ...v };
       }
-      const solved = buildProductTokens(system, { name, brandColours: brandColoursIn, roles: merged, displayForTitles, displayCase, charts, source, fonts: fontFiles, shape });
+      const solved = buildProductTokens(system, { name, brandColours: brandColoursIn, roles: merged, displayForTitles, displayCase, charts, source, fonts: fontFiles, shape, headingWeight, labelFace, navCurrent });
       // Kept in both themes when it moves in either: a value left out of the dark rule would let the light one show at night.
       const seen = (t, m, set) => resolveColour(set, t.name, m).toLowerCase();
       const moved = solved.color.tokens.filter((t) => ['light', 'dark'].some((m) => seen(t, m, solved) !== seen(t, m, tokens)));
@@ -1301,9 +1364,10 @@ function drawnWith(tokens, d) {
   // A direction that names the rail null draws it undecided, so it is held to the undecided rail's pairs: held to the
   // decided rail's, a quiet rail's hover and selected failed their steps on the surface, and a run typed hexes again.
   const railDecided = d.roles?.rail === null ? false : Boolean(tokens.meta?.roles?.rail || d.roles?.rail);
+  const navCurrent = tokens.meta?.navCurrent ?? 'bar';
   const tokensOut = tokens.color.tokens.map((t) => {
     const value = ['light', 'dark'].some((m) => t.name in (d[m] ?? {})) ? { ...t.value, ...Object.fromEntries(['light', 'dark'].filter((m) => t.name in d[m]).map((m) => [m, d[m][t.name]])) } : t.value;
-    return { ...t, value, contrast: PRODUCT_ROLES.includes(t.name) ? contrastFor(t.name, { railDecided }) : t.contrast };
+    return { ...t, value, contrast: PRODUCT_ROLES.includes(t.name) ? contrastFor(t.name, { railDecided, navCurrent }) : t.contrast };
   });
   return { ...tokens, color: { ...tokens.color, tokens: tokensOut } };
 }
@@ -1440,6 +1504,7 @@ export function toProductCss(tokens) {
   out.push(`  --font-display: ${tokens.type.families.display};`);
   out.push(`  --font-sans: ${tokens.type.families.sans};`);
   out.push(`  --font-mono: ${tokens.type.families.mono};`);
+  if (tokens.type.families.label) out.push(`  --font-label: ${tokens.type.families.label};`);
   out.push('}');
   lines.push(out.join('\n'));
   for (const g of tokens.type?.groups ?? []) {

@@ -21,16 +21,17 @@ const roleValue = (page, role, prop = "color") =>
     return value
   }, [role, prop])
 /** The system's own formatter, from the bundle's namespace, so expected figures follow the market's locale. */
-const fmt = (page, value, styleName) =>
-  page.evaluate(([v, s]) => {
+const fmt = (page, value, styleName, options) =>
+  page.evaluate(([v, s, o]) => {
     for (const key of Object.keys(window)) {
       try {
         const ns = window[key]
-        if (ns && typeof ns.formatNumber === "function" && typeof ns.Root === "function") return ns.formatNumber(v, s)
+        if (ns && typeof ns.formatNumber === "function" && typeof ns.Root === "function") return ns.formatNumber(v, s, o)
       } catch (e) {}
     }
     return null
-  }, [value, styleName])
+  }, [value, styleName, options ?? undefined])
+const inColumn = { digits: 2, fixed: true }
 const statusLine = (scope) => scope.locator('[data-slot="example-status"]').innerText()
 const amounts = (scope) => scope.locator('tbody [data-slot="data-table-cell"][data-type="currency"]').allInnerTexts()
 const checkedRows = (scope) =>
@@ -113,7 +114,7 @@ export default {
   job: "Records in rows and columns, declared by column type, so a design and the product share one definition.",
   status: "proven",
   props: [
-    { name: "columns", type: "DataTableColumn[]", required: true, doc: "Each { key, label, type, sortable, align, width, wrap, maxWidth, empty, items, render, phone, format, goodWhen, max, editable, validate }. See Column types." },
+    { name: "columns", type: "DataTableColumn[]", required: true, doc: "Each { key, label, type, sortable, align, width, wrap, maxWidth, empty, items, render, phone, format, fixed, goodWhen, max, editable, validate }. See Column types." },
     { name: "rows", type: "Array<Record<string, unknown>>", required: true, doc: "Plain data, as an API returns it. A value of the wrong shape reads as missing; it never breaks the table." },
     { name: "caption", type: "string", required: true, doc: "Names the table for screen readers: what the rows are. Also the name of its scroll region." },
     { name: "noun", type: "{ one: string; other: string }", doc: "What one row is and what several are ({ one: \"issue\", other: \"issues\" }), for the count a toolbar with no filters shows. Rows otherwise." },
@@ -129,6 +130,7 @@ export default {
     { name: "density", type: '"comfortable" | "compact"', default: '"comfortable"', doc: "48px rows, or 40px. One density per table, never tighter than compact." },
     { name: "maxHeight", type: "number | string", doc: "The rows scroll under a head that sticks. px, or any CSS length." },
     { name: "footer", type: "ReactNode", doc: "Under the rows, on the subtle surface: put Pagination here." },
+    { name: "cue", type: "boolean", default: "false", doc: "A table that scrolls sideways fades its right edge, so the columns beyond it are seen to exist." },
     { name: "totals", type: "Record<string, unknown>", doc: "A totals row under the rows, in their columns: plain data, like a row, with the naming column saying what it totals (Total, 6 invoices). It stays last whatever the sort, is never selected, and a cell it leaves out stays blank. On a phone it closes the list, each figure named." },
     { name: "toolbar", type: "{ label: string; bulkActions?: Array<{ label: string; icon?: IconName; variant?: \"secondary\" | \"primary\" | \"danger\"; disabled?: boolean; onSelect?: (keys: string[]) => void }>; children?: ReactNode; summary?: ReactNode; sticky?: boolean }", doc: "A Toolbar above the table. Selecting rows hands it the count, and its bulk actions get the keys of the selected rows on screen. With no filters (children) it shows how many rows there are, in the table's noun, until rows are selected; summary replaces that, for a table showing one page of many." },
     { name: "loading", type: "boolean", default: "false", doc: "The head stays; the rows wait as skeletons, and the table says it is loading." },
@@ -142,7 +144,7 @@ export default {
     { name: "headingLevel", type: "2 | 3 | 4 | 5 | 6", default: "3", doc: "The level of an empty or error state's title." },
   ],
   types: [
-    'type DataTableColumn = { key: string; label: string; type?: "text" | "strong" | "stack" | "person" | "badge" | "tags" | NumberStyle | "delta" | "progress" | "actions"; sortable?: boolean; align?: "start" | "end"; width?: number | string; wrap?: boolean; maxWidth?: number | string; empty?: string; items?: Array<{ label: string; icon?: IconName; danger?: boolean; disabled?: boolean; onSelect?: (row: Record<string, unknown>) => void } | "separator" | { group: string }> | ((row: Record<string, unknown>) => Array<{ label: string; icon?: IconName; danger?: boolean; disabled?: boolean; onSelect?: (row: Record<string, unknown>) => void } | "separator" | { group: string }>); render?: (row: Record<string, unknown>) => ReactNode; phone?: "meta" | "labelled" | "badge" | "action" | "hidden"; format?: NumberStyle; goodWhen?: "up" | "down" | "neither"; max?: number; editable?: boolean; validate?: (value: string, row: Record<string, unknown>) => string | null | undefined }',
+    'type DataTableColumn = { key: string; label: string; type?: "text" | "strong" | "stack" | "person" | "badge" | "tags" | NumberStyle | "delta" | "progress" | "actions"; sortable?: boolean; align?: "start" | "end"; width?: number | string; wrap?: boolean; maxWidth?: number | string; empty?: string; items?: Array<{ label: string; icon?: IconName; danger?: boolean; disabled?: boolean; onSelect?: (row: Record<string, unknown>) => void } | "separator" | { group: string }> | ((row: Record<string, unknown>) => Array<{ label: string; icon?: IconName; danger?: boolean; disabled?: boolean; onSelect?: (row: Record<string, unknown>) => void } | "separator" | { group: string }>); render?: (row: Record<string, unknown>) => ReactNode; phone?: "meta" | "labelled" | "badge" | "action" | "hidden"; format?: NumberStyle; fixed?: boolean; goodWhen?: "up" | "down" | "neither"; max?: number; editable?: boolean; validate?: (value: string, row: Record<string, unknown>) => string | null | undefined }',
   ],
   tables: [
     {
@@ -310,8 +312,8 @@ retriedLine: self.state.retried ? "Tried again " + self.state.retried + (self.st
       title: "Wider than its box, it scrolls inside it and the menu sticks to the edge",
       layout: "block",
       width: 720,
-      markup: `<x-import component-from-global-scope="NS.DataTable" caption="Subscriptions" columns="{{wideColumns}}" rows="{{wide}}"></x-import>`,
-      vals: { wideColumns, wide },
+      markup: `<x-import component-from-global-scope="NS.DataTable" caption="Subscriptions" columns="{{wideColumns}}" rows="{{wide}}" cue="{{yes}}"></x-import>`,
+      vals: { wideColumns, wide, yes: true },
     },
     {
       id: "totals",
@@ -348,6 +350,13 @@ retriedLine: self.state.retried ? "Tried again " + self.state.retried + (self.st
       markup: `<x-import component-from-global-scope="NS.DataTable" caption="Invoices" columns="{{invoiceColumns}}" rows="{{none}}" error="{{down}}" on-retry="{{retry}}"></x-import>
 <p data-slot="example-status" class="type-meta text-text-muted">{{retriedLine}}</p>`,
       vals: { down: { title: "We couldn't load invoices.", description: "[Accounting system] is not responding. The rest of this page still works." } },
+    },
+    {
+      id: "fixed-column",
+      title: "A column that lines up its decimals",
+      layout: "block",
+      markup: `<x-import component-from-global-scope="NS.DataTable" caption="Invoices, amounts lined up" columns="{{fixedColumns}}" rows="{{invoices}}"></x-import>`,
+      vals: { fixedColumns: invoiceColumns.map((c) => (c.key === "amount" ? { ...c, fixed: true } : c)), invoices },
     },
   ],
   checks: [
@@ -482,6 +491,24 @@ retriedLine: self.state.retried ? "Tried again " + self.state.retried + (self.st
         await scope.getByRole("checkbox", { name: "Select [Coastal Dental]" }).click()
         await scope.getByRole("button", { name: "Send reminders" }).click()
         expect((await statusLine(scope)).includes("Reminders queued for invoices 1042, 1044."), "the two rows' keys")
+      },
+    },
+    {
+      name: "A table that scrolls sideways and asks for a cue fades its right edge",
+      example: "wide",
+      async run({ page, scope, expect }) {
+        const wide = scope.locator('[data-slot="data-table-wide"]')
+        await wide.locator('[data-scrolls="x"]').waitFor({ timeout: 5000 })
+        const shown = await wide.evaluate((el) => getComputedStyle(el, "::after").display)
+        expect.equal(shown, "block", "the edge fade is drawn")
+      },
+    },
+    {
+      name: "A column that asks for fixed decimals draws every amount with the same number, so the points line up",
+      example: "fixed-column",
+      async run({ page, scope, expect }) {
+        const expected = await Promise.all([4280, 1960.5, 812, 2350, 12640.75, 486.2].map((v) => fmt(page, v, "currency", inColumn)))
+        expect.equal((await amounts(scope)).join(" | "), expected.join(" | "), "every amount with cents")
       },
     },
     {

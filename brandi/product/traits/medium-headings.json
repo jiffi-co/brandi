@@ -1,0 +1,13 @@
+{
+  "trait": "Headings set in Medium (500) rather than bold, and a label face for eyebrows: headingWeight 500 and labelFace.",
+  "product": {
+    "headingWeight": 500,
+    "labelFace": "Sora"
+  },
+  "proven": {
+    "lessons": [
+      "L171"
+    ],
+    "how": "With the MetricCard hero check expecting a label weight of at least 700 again, it failed under this trait (the hero label is 500) and passed on the baseline."
+  }
+}

@@ -57,28 +57,33 @@ export const ProductLockup = React.forwardRef<HTMLElement, ProductLockupProps>(f
   const content = (
     <>
       <Logo mark={standIn ? "symbol" : "full"} color={color} height={h} title={href || standIn ? "" : undefined} className={tone === "rail" && !ink ? "text-rail-text-strong" : undefined} />
-      {!alone && !standIn && layout === "inline" ? (
-        // A border, not a fill, so the hairline survives forced colours.
-        <span aria-hidden data-slot="product-lockup-rule" className={cn("my-0.5 w-0 self-stretch border-l", ink ? "border-current/40" : "border-line")} />
-      ) : null}
       {alone ? null : (
-        <span
-          data-slot="product-lockup-name"
-          // Never larger than the mark: the name steps down with a small one.
-          className={cn(
-            "min-w-0 truncate",
-            PRODUCT.lockupName === "eyebrow" ? "type-eyebrow" : h >= 24 ? "type-heading" : h >= 20 ? "type-label" : "type-caption",
-            ink ? "text-current" : tone === "rail" ? "text-rail-text-strong" : "text-text-strong"
-          )}
-        >
-          {standIn ? lockupLabel(product) : product}
+        // The rule and the name travel as one: when there is no room beside the mark even for the name on two lines, the
+        // pair drops under it together, so the hairline is never left at the end of a line.
+        <span data-slot="product-lockup-text" className={cn("flex items-center gap-3", layout === "inline" ? "min-w-[10ch] flex-1" : "min-w-0")}>
+          {!standIn && layout === "inline" ? (
+            // A border, not a fill, so the hairline survives forced colours.
+            <span aria-hidden data-slot="product-lockup-rule" className={cn("my-0.5 w-0 shrink-0 self-stretch border-l", ink ? "border-current/40" : "border-line")} />
+          ) : null}
+          <span
+            data-slot="product-lockup-name"
+            // Never larger than the mark: the name steps down with a small one. It wraps, never cut: the product's own name
+            // is whole on screen as well as in the link's name.
+            className={cn(
+              "min-w-0 text-balance wrap-break-word",
+              PRODUCT.lockupName === "eyebrow" ? "type-eyebrow" : h >= 24 ? "type-heading" : h >= 20 ? "type-label" : "type-caption",
+              ink ? "text-current" : tone === "rail" ? "text-rail-text-strong" : "text-text-strong"
+            )}
+          >
+            {standIn ? lockupLabel(product) : product}
+          </span>
         </span>
       )}
     </>
   )
   const classes = cn(
     "inline-flex max-w-full min-w-0",
-    layout === "inline" ? "items-center gap-3" : "flex-col items-start gap-2",
+    layout === "inline" ? "flex-wrap items-center gap-x-3 gap-y-1.5" : "flex-col items-start gap-2",
     className
   )
 

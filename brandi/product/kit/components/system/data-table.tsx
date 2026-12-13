@@ -4,7 +4,7 @@ import * as React from "react"
 
 import { Checkbox as CheckboxBox } from "@/components/ui/checkbox"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { formatNumber, NUMBER_STYLES, type NumberStyle } from "@/lib/format"
+import { columnDigits, formatNumber, NUMBER_STYLES, type NumberStyle } from "@/lib/format"
 import type { IconName } from "@/lib/icons"
 import { useLink } from "@/lib/link"
 import { cn } from "@/lib/utils"
@@ -86,6 +86,8 @@ export interface DataTableColumn {
   phone?: "meta" | "labelled" | "badge" | "action" | "hidden"
   /** A delta's number style (percent by default, points for a rate), or a progress figure's. */
   format?: NumberStyle
+  /** A number, currency or percent column: every row carries the same decimals, the most any row needs, so the points line up. Default false: each figure is written on its own, cents only when there are cents. */
+  fixed?: boolean
   /** A delta's better direction. */
   goodWhen?: DeltaGoodWhen
   /** A progress column's end. 100 by default. */
@@ -159,6 +161,8 @@ export interface DataTableProps extends Omit<React.HTMLAttributes<HTMLDivElement
   maxHeight?: number | string
   /** Under the rows, on the subtle surface: put Pagination here. Under the empty state it stays mounted, out of sight, so keep controls that must stay usable there out of it. */
   footer?: React.ReactNode
+  /** A table that scrolls sideways fades its right edge, so the columns beyond it are seen to exist. Default false. */
+  cue?: boolean
   /** A totals row under the rows, in their columns: plain data, like a row. Never sorted or selected, and a cell it leaves out stays blank. */
   totals?: DataTableRow
   /** A Toolbar above the table, told how many rows are selected. */
@@ -288,6 +292,7 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
     density = "comfortable",
     maxHeight,
     footer,
+    cue = false,
     totals,
     toolbar,
     loading = false,
@@ -309,6 +314,21 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
   const box = !nested
   const cols = React.useMemo(() => (Array.isArray(columns) ? columns.filter((c) => isObject(c) && typeof c.key === "string") : []), [columns])
   const safeRows = React.useMemo(() => (Array.isArray(rows) ? rows.filter(isObject) : []), [rows])
+  // A column that asks for it (fixed) carries one number of decimals on every row, so the points line up: $13,180.00 beside $14,210.50.
+  const digitsByColumn = React.useMemo(() => {
+    const out = new Map<string, number>()
+    for (const col of columns) {
+      const style = typeOf(col)
+      if (!col.fixed || !isNumberStyle(style)) continue
+      const places = columnDigits(safeRows.map((r) => numberOf(r[col.key])).filter((n): n is number => n !== null), style)
+      if (places !== undefined) out.set(col.key, places)
+    }
+    return out
+  }, [columns, safeRows])
+  const figureOf = (col: DataTableColumn, value: unknown, style: NumberStyle) => {
+    const places = digitsByColumn.get(col.key)
+    return places === undefined ? formatNumber(numberOf(value), style) : formatNumber(numberOf(value), style, { digits: places, fixed: true })
+  }
   // The naming column holds each row's link or button, so a labelKey that names no column falls back to the
   // first, and every row can still be opened.
   const nameKey = (labelKey && cols.some((c) => c.key === labelKey) ? labelKey : cols.find((c) => typeOf(c) !== "actions")?.key) ?? ""
@@ -477,7 +497,7 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
       )
     }
     if (isNumberStyle(type)) {
-      const figure = formatNumber(numberOf(value), type)
+      const figure = figureOf(col, value, type)
       return figure ? (naming ? opener(row, figure) : figure) : none
     }
     switch (type) {
@@ -545,7 +565,7 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
   const phoneWords = (col: DataTableColumn, row: DataTableRow): string => {
     const type = typeOf(col)
     const value = row[col.key]
-    if (isNumberStyle(type)) return formatNumber(numberOf(value), type)
+    if (isNumberStyle(type)) return figureOf(col, value, type)
     if (type === "delta") {
       const n = numberOf(value)
       return n === null ? "" : `${n > 0 ? "+" : ""}${formatNumber(n, col.format ?? "percent")}`
@@ -878,7 +898,14 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
       ) : null}
       <div data-slot="data-table-box" data-boxed={box || undefined} className={cn("min-w-0", box && "rounded-md border border-line bg-surface")}>
         {/* Under 640px of its own width the same rows show as a list: no table scrolls a phone sideways (round 4). */}
-        <div data-slot="data-table-wide" className="@max-[639px]:hidden">
+        <div
+          data-slot="data-table-wide"
+          className={cn(
+            "@max-[639px]:hidden",
+            cue &&
+              "relative after:pointer-events-none after:absolute after:inset-y-0 after:right-0 after:hidden after:w-10 after:bg-linear-to-l after:from-surface after:to-transparent after:content-[''] has-[[data-scrolls=x]]:after:block"
+          )}
+        >
           {table}
         </div>
         <div data-slot="data-table-list" className="hidden @max-[639px]:block">

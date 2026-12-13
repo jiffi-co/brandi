@@ -9,8 +9,15 @@ export declare const NUMBER_STYLES: readonly NumberStyle[]
 export declare function formatNumber(
   value: number | string | null | undefined,
   style?: NumberStyle,
-  options?: { locale?: string; currency?: string; digits?: number }
+  options?: { locale?: string; currency?: string; digits?: number; fixed?: boolean }
 ): string
+
+/**
+ * The decimals a column of figures needs so every row carries the same number: the most any one value
+ * uses on its own. Pass it to formatNumber as { digits, fixed: true }. Undefined for styles that cannot
+ * mix decimals (compact, points, hours).
+ */
+export declare function columnDigits(values: Array<number | string | null | undefined>, style?: NumberStyle): number | undefined
 
 /** How a time is written: minutes after a ":" or a ".", minutes on the hour kept or dropped, a space before am or pm or not. */
 export type TimeStyle = { minutes: ":" | "."; onTheHour: "keep" | "drop"; space: boolean }

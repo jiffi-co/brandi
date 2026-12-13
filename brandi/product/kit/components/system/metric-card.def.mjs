@@ -280,8 +280,12 @@ export default {
       async run({ scope, expect }) {
         const hero = scope.locator('[data-slot="metric-card"][data-hero]')
         const other = card(scope, "Overtime")
-        expect.atLeast(Number(await style(hero.locator('[data-slot="metric-card-label"]'), "fontWeight")), 700, "the hero's label weight")
-        expect(Number(await style(other.locator('[data-slot="metric-card-label"]'), "fontWeight")) < 700, "another card's label is lighter")
+        // Relative, not 700: a brand whose headings are Medium (headingWeight) gives the hero 500, and it still leads the row
+        // by being no lighter than the others and by its colour (text-strong, where the others are muted).
+        const heroWeight = Number(await style(hero.locator('[data-slot="metric-card-label"]'), "fontWeight"))
+        const otherWeight = Number(await style(other.locator('[data-slot="metric-card-label"]'), "fontWeight"))
+        expect(heroWeight >= otherWeight, `the hero's label (${heroWeight}) is no lighter than another card's (${otherWeight})`)
+        expect(await style(hero.locator('[data-slot="metric-card-label"]'), "color") !== (await style(other.locator('[data-slot="metric-card-label"]'), "color")), "the hero's label is a stronger colour than another card's")
         const [h, o] = [await hero.locator('[data-slot="metric-card-value"]').boundingBox(), await other.locator('[data-slot="metric-card-value"]').boundingBox()]
         expect(Math.abs(h.y - o.y) <= 1, `the figures share a line (${Math.round(h.y)} and ${Math.round(o.y)})`)
         expect.atLeast(Math.round((await hero.locator('[data-slot="sparkline"]').boundingBox()).width), 160, "the hero's trend width")

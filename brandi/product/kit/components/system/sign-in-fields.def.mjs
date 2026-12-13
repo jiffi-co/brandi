@@ -17,6 +17,7 @@ export default {
     { name: "passwordError", type: "ReactNode", doc: "What is wrong with the password and how to fix it." },
     { name: "codeError", type: "ReactNode", doc: "What is wrong with the code and how to fix it." },
     { name: "defaultEmail", type: "string", doc: "The email to start with, such as the one used last time." },
+    { name: "emailPlaceholder", type: "string", default: '"[name]@example.com"', doc: "The example in the empty email field: the kit's sample unless the product gives its own. An empty string shows none." },
     { name: "passwordRule", type: "string", doc: "The rule a new password meets, shown under it. At least 12 characters by default." },
     { name: "minLength", type: "number", default: "12", doc: "The shortest new password accepted." },
     { name: "codeLength", type: "number", default: "6", doc: "Digits in the code, from 4 to 8." },
@@ -71,6 +72,15 @@ ${card(fields('mode="code" sent-to="[name]@example.com" code-error="That code ha
 ${card(fields('size="md" default-email="[name]@example.com" password-error="That email and password do not match. Check them, or reset your password." forgot-href="#reset"'), "Medium fields")}
 </div>`,
     },
+    {
+      id: "placeholder",
+      title: "The product's own example in the email field, and none",
+      layout: "block",
+      markup: `<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; width: 100%; align-items: start;">
+${card(fields('email-placeholder="name@company.com.au"'), "Its own example")}
+${card(fields('email-placeholder=""'), "No example")}
+</div>`,
+    },
   ],
   state: { codeState: "The page hears nothing until the code is complete." },
   logic: 'codeState: self.state.codeState, codeDone: (code) => self.setState({ codeState: "Code complete: " + code })',
@@ -87,6 +97,23 @@ ${card(fields('size="md" default-email="[name]@example.com" password-error="That
         expect.equal(await read(create.getByLabel("New password", { exact: true })), "password|new-password|-", "new-password")
         expect.equal(await create.getByLabel("New password", { exact: true }).getAttribute("minlength"), "12", "with its minimum length")
         expect.equal(await read(verify.getByRole("textbox", { name: "Verification code" })), "text|one-time-code|numeric", "one-time-code, with the number pad")
+      },
+    },
+    {
+      name: "The email field shows the kit's sample until the product gives its own, and shows none when given an empty one",
+      example: "placeholder",
+      async run({ scope, expect }) {
+        const [own, none] = await scope.locator('[data-slot="sign-in-fields"]').all()
+        expect.equal(await own.getByRole("textbox", { name: "Email" }).getAttribute("placeholder"), "name@company.com.au", "the product's own example")
+        expect.equal(await none.getByRole("textbox", { name: "Email" }).getAttribute("placeholder"), null, "an empty one shows no example")
+      },
+    },
+    {
+      name: "Without the prop the email field shows the kit's sample",
+      example: "modes",
+      async run({ scope, expect }) {
+        const [signIn] = await scope.locator('[data-slot="sign-in-fields"]').all()
+        expect.equal(await signIn.getByRole("textbox", { name: "Email" }).getAttribute("placeholder"), "[name]@example.com", "the default example")
       },
     },
     {

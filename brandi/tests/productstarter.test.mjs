@@ -6,8 +6,8 @@ import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 
-import { systemIdentity, fontsModule, generatedFiles, writeStarter, buildBundle, installSystem, definitionsHash, railTone, refreshKitFiles, KIT_MANIFEST, GENERATED, KIT } from '../scripts/productstarter.mjs';
-import { toStarterGlobals } from '../scripts/productglobals.mjs';
+import { systemIdentity, fontsModule, generatedFiles, writeStarter, buildBundle, installSystem, definitionsHash, railTone, refreshKitFiles, checkAlias, rewriteAlias, stampPortals, PORTAL_CONTENT, KIT_MANIFEST, KIT_OPTIONS, GENERATED, KIT } from '../scripts/productstarter.mjs';
+import { toStarterGlobals, toSystemCss } from '../scripts/productglobals.mjs';
 import { buildProductTokens } from '../scripts/producttokens.mjs';
 import { buildSystem } from '../scripts/system.mjs';
 
@@ -253,6 +253,16 @@ describe('the files the system owns in a starter', () => {
   });
 });
 
+describe('the kit\'s dependencies', () => {
+  test("the kit's shadcn CLI is 4.24.1 or later, past the minimatch advisory it pulled in through @ts-morph/common", () => {
+    // GHSA-c859-jr93-m5j4: shadcn 4.23.1 reaches the vulnerable minimatch through @ts-morph/common. 4.24.1 is the fixed release.
+    const pin = JSON.parse(readFileSync(path.join(KIT, 'package.json'), 'utf8')).devDependencies.shadcn;
+    assert.match(pin, /^\d+\.\d+\.\d+$/, 'pinned exactly, like every other dependency');
+    const [a, b, c] = pin.split('.').map(Number);
+    assert.ok(a > 4 || (a === 4 && (b > 24 || (b === 24 && c >= 1))), `shadcn ${pin} is older than 4.24.1`);
+  });
+});
+
 describe('the canvas build', () => {
   test("a board's camel-cased aria and data attributes reach an element under their real names", async () => {
     // The canvas hands a component aria-label as ariaLabel. The runtime shim puts it back for elements.
@@ -289,6 +299,249 @@ describe("a product repo's previews", () => {
   });
 });
 
+// Every text file under a folder, by path relative to it.
+const textFiles = (dir, rel = '') => readdirSync(path.join(dir, rel), { withFileTypes: true }).flatMap((e) => {
+  const r = rel ? `${rel}/${e.name}` : e.name;
+  if (e.name === 'node_modules' || e.name === '.next' || r === 'canvas/dist') return [];
+  return e.isDirectory() ? textFiles(dir, r) : /\.(tsx?|mjs|js|json|md|css)$/.test(e.name) ? [r] : [];
+});
+const KIT_ALIAS = /["'`]@\//;
+
+describe("a starter that imports through its own alias, so an app's own \"@/\" stays the app's", () => {
+  test('--alias @enviz/system: every "@/" in the starter\'s source, tsconfig paths, components.json and conventions reads the alias, and none is left', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'brandi-alias-'));
+    const out = path.join(dir, 'starter');
+    await writeStarter({ out, tokens, identity, alias: '@enviz/system' });
+    const files = textFiles(out);
+    const left = files.filter((f) => KIT_ALIAS.test(readFileSync(path.join(out, f), 'utf8')));
+    assert.deepEqual(left, [], 'no "@/" left in any file');
+    const imports = files.reduce((n, f) => n + (readFileSync(path.join(out, f), 'utf8').match(/["'`]@enviz\/system\//g) ?? []).length, 0);
+    assert.ok(imports > 400, `the kit's imports were rewritten (${imports})`);
+    assert.match(await readFile(path.join(out, 'components/system/button.tsx'), 'utf8'), /from "@enviz\/system\/lib\/utils"/);
+    assert.match(await readFile(path.join(out, 'canvas/entry.tsx'), 'utf8'), /export \* from "@enviz\/system\/components\/system"/);
+    assert.match(await readFile(path.join(out, 'lib/sample.ts'), 'utf8'), /from "@enviz\/system\/components\/system"/);
+    assert.deepEqual(JSON.parse(await readFile(path.join(out, 'tsconfig.json'), 'utf8')).compilerOptions.paths, { '@enviz/system/*': ['./*'] });
+    assert.deepEqual(JSON.parse(await readFile(path.join(out, 'components.json'), 'utf8')).aliases, { components: '@enviz/system/components', utils: '@enviz/system/lib/utils', ui: '@enviz/system/components/ui', lib: '@enviz/system/lib', hooks: '@enviz/system/hooks' });
+    assert.match(await readFile(path.join(out, 'CONVENTIONS.md'), 'utf8'), /`@enviz\/system\/lib\/link`/);
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  test('no alias, or "@": the starter is the kit\'s own files byte for byte, and no options file is written', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'brandi-alias-'));
+    const out = path.join(dir, 'starter');
+    await writeStarter({ out, tokens, identity });
+    const generated = new Set([...GENERATED, 'components/system/index.ts', 'lib/brand.ts', 'PRODUCT.md', 'DESIGN.md']);
+    const same = textFiles(KIT).filter((f) => !generated.has(f));
+    assert.ok(same.length > 250, `kit files compared (${same.length})`);
+    for (const f of same) assert.equal(readFileSync(path.join(out, f), 'utf8'), readFileSync(path.join(KIT, f), 'utf8'), f);
+    assert.equal(existsSync(path.join(out, KIT_OPTIONS)), false);
+    await writeStarter({ out, tokens, identity, refreshKit: true, alias: '@' });
+    assert.equal(readFileSync(path.join(out, 'tsconfig.json'), 'utf8'), readFileSync(path.join(KIT, 'tsconfig.json'), 'utf8'));
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  test('the alias is remembered: a later --kit with no flag keeps it, "--alias @" goes back, and a change without --kit is refused with nothing written', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'brandi-alias-'));
+    const out = path.join(dir, 'starter');
+    await writeStarter({ out, tokens, identity, alias: '@enviz/system' });
+    assert.deepEqual(JSON.parse(await readFile(path.join(out, KIT_OPTIONS), 'utf8')), { alias: '@enviz/system', systemCss: false });
+    // The failure this guards: a refresh that forgot it wrote "@/" back and broke every import in the app that uses the starter.
+    const again = await writeStarter({ out, tokens, identity, refreshKit: true });
+    assert.equal(again.options.alias, '@enviz/system');
+    assert.deepEqual(textFiles(out).filter((f) => KIT_ALIAS.test(readFileSync(path.join(out, f), 'utf8'))), []);
+    const before = await readFile(path.join(out, 'components/system/button.tsx'), 'utf8');
+    await assert.rejects(writeStarter({ out, tokens, identity, alias: '@other/x' }), /Nothing was written .* --alias @enviz\/system.*Run it again with --kit/);
+    assert.equal(await readFile(path.join(out, 'components/system/button.tsx'), 'utf8'), before);
+    // Generated files only, no change of option: fine.
+    await writeStarter({ out, tokens, identity, alias: '@enviz/system' });
+    await writeStarter({ out, tokens, identity, refreshKit: true, alias: '@' });
+    assert.equal(textFiles(out).some((f) => readFileSync(path.join(out, f), 'utf8').includes('@enviz/system/')), false, 'back to the default everywhere');
+    assert.equal(existsSync(path.join(out, KIT_OPTIONS)), false);
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  test('an alias must be "@" or a scope with a name: anything else would write imports that resolve to nothing, or to the wrong package', () => {
+    for (const ok of ['@', '@enviz/system', '@acme', '@a.b/c-d_e', '@acme/system/ui']) assert.equal(checkAlias(ok), ok);
+    for (const bad of ['', 'enviz', '@/', '@acme/', '@/acme', '@Acme/system', '@acme system', '@acme//x', '@acme/system"', '@@', '~', 5, null]) assert.throws(() => checkAlias(bad), RangeError, String(bad));
+    assert.equal(rewriteAlias('import a from "@/lib/a"\nimport b from \'@/b\'\nconst c = `@/c`\nconst d = "x@/y"\n', '@z/s'), 'import a from "@z/s/lib/a"\nimport b from \'@z/s/b\'\nconst c = `@z/s/c`\nconst d = "x@/y"\n', 'an @/ that is not at the start of a string is not an import');
+    assert.equal(rewriteAlias('"@/a"', '@'), '"@/a"');
+    // Alias characters that mean something to String.replace do not leak into the result.
+    assert.equal(rewriteAlias('"@/a"', '@a$&b/c'.replace('$&', '-')), '"@a-b/c/a"');
+  });
+
+  test('the files the kit dropped are still taken back with an alias, because the manifest hashes what was written', async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'brandi-alias-'));
+    const out = path.join(root, 'starter');
+    const put = async (dir, files) => { for (const [rel, text] of Object.entries(files)) { await mkdir(path.dirname(path.join(dir, rel)), { recursive: true }); await writeFile(path.join(dir, rel), text); } return dir; };
+    const v1 = await put(path.join(root, 'v1'), { 'lib/a.ts': 'import { x } from "@/lib/x"\n', 'lib/b.ts': 'import { y } from "@/lib/y"\n' });
+    refreshKitFiles(out, v1, { alias: '@acme/system' });
+    assert.equal(await readFile(path.join(out, 'lib/a.ts'), 'utf8'), 'import { x } from "@acme/system/lib/x"\n');
+    await writeFile(path.join(out, 'lib/b.ts'), '// changed by the product\n');
+    const v2 = await put(path.join(root, 'v2'), { 'lib/c.ts': 'export {}\n' });
+    assert.deepEqual(refreshKitFiles(out, v2, { alias: '@acme/system' }), { removed: ['lib/a.ts'], kept: ['lib/b.ts'] });
+    await rm(root, { recursive: true, force: true });
+  });
+});
+
+describe('system.css: the same tokens for an app that moves to the system page by page', () => {
+  const portalFiles = () => readdirSync(path.join(KIT, 'components', 'ui')).filter((f) => /\.tsx$/.test(f) && /Primitive\.Portal\b/.test(readFileSync(path.join(KIT, 'components', 'ui', f), 'utf8'))).map((f) => `components/ui/${f}`).sort();
+
+  test('--system-css writes app/system.css beside globals.css, derived from the same tokens, and a default starter has no such file', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'brandi-syscss-'));
+    const plain = path.join(dir, 'plain');
+    const out = path.join(dir, 'starter');
+    await writeStarter({ out: plain, tokens, identity });
+    assert.equal(existsSync(path.join(plain, 'app', 'system.css')), false);
+    assert.equal(GENERATED.includes('app/system.css'), false, 'not a default generated file');
+    const made = await writeStarter({ out, tokens, identity, systemCss: true });
+    assert.ok(made.written.includes('app/system.css'));
+    assert.equal(await readFile(path.join(out, 'app', 'system.css'), 'utf8'), toSystemCss(toStarterGlobals(tokens)));
+    assert.equal(await readFile(path.join(out, 'app', 'globals.css'), 'utf8'), toStarterGlobals(tokens), 'globals.css is the one generator\'s, as before');
+    assert.deepEqual(JSON.parse(await readFile(path.join(out, KIT_OPTIONS), 'utf8')), { alias: '@', systemCss: true });
+    // Another run rewrites it from the tokens, like globals.css.
+    const moved = { ...tokens, name: 'Renamed', color: { ...tokens.color, tokens: tokens.color.tokens.map((t) => (t.name === 'brand-primary' ? { ...t, value: { light: '#B3261E', dark: '#E57373' } } : t)) } };
+    await writeStarter({ out, tokens: moved, identity });
+    assert.equal(await readFile(path.join(out, 'app', 'system.css'), 'utf8'), toSystemCss(toStarterGlobals(moved)));
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  test('every portal content in components/ui carries data-system, so what Radix renders into <body> stays in scope; and a portal the kit adds without it fails here', async () => {
+    // Which kit files render a portal, held against the table the transform uses: a new one has to be added to it.
+    assert.deepEqual(portalFiles(), Object.keys(PORTAL_CONTENT).sort());
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'brandi-syscss-'));
+    const out = path.join(dir, 'starter');
+    await writeStarter({ out, tokens, identity, systemCss: true });
+    for (const [file, slots] of Object.entries(PORTAL_CONTENT)) {
+      const text = await readFile(path.join(out, file), 'utf8');
+      for (const slot of slots) assert.match(text, new RegExp(`data-slot="${slot}"\\n\\s+data-system=""\\n`), `${file}: ${slot}`);
+      assert.equal((text.match(/data-system=""/g) ?? []).length, slots.length, `${file}: only the portal content`);
+    }
+    // Twice is still once, and the kit's own files stay without it.
+    await writeStarter({ out, tokens, identity, refreshKit: true });
+    assert.equal(((await readFile(path.join(out, 'components/ui/dropdown-menu.tsx'), 'utf8')).match(/data-system=""/g) ?? []).length, 1);
+    assert.equal(readFileSync(path.join(KIT, 'components/ui/dropdown-menu.tsx'), 'utf8').includes('data-system'), false);
+    // A starter without the option has none of it.
+    const plain = path.join(dir, 'plain');
+    await writeStarter({ out: plain, tokens, identity });
+    for (const f of Object.keys(PORTAL_CONTENT)) assert.equal((await readFile(path.join(plain, f), 'utf8')).includes('data-system'), false, f);
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  test('a portal the kit moved so its data-slot is no longer on a line of its own is refused by name, not skipped', () => {
+    assert.throws(() => stampPortals('components/ui/tooltip.tsx', '<TooltipPrimitive.Content data-slot="tooltip-content" />\n'), /tooltip\.tsx: no element with data-slot="tooltip-content" on a line of its own/);
+    assert.equal(stampPortals('components/ui/other.tsx', 'anything'), 'anything', 'a file that renders no portal is left alone');
+  });
+
+  test('the option travels with --kit: forgotten on a later --kit it would strip data-system, so it is remembered, and turned off with --system-css=false', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'brandi-syscss-'));
+    const out = path.join(dir, 'starter');
+    await writeStarter({ out, tokens, identity, alias: '@enviz/system', systemCss: true });
+    await writeStarter({ out, tokens, identity, refreshKit: true });
+    assert.match(await readFile(path.join(out, 'components/ui/dialog.tsx'), 'utf8'), /data-slot="dialog-overlay"\n\s+data-system=""/);
+    assert.match(await readFile(path.join(out, 'components/ui/dialog.tsx'), 'utf8'), /@enviz\/system\/lib\/utils/);
+    await assert.rejects(writeStarter({ out, tokens, identity, systemCss: false }), /Run it again with --kit/);
+    await writeStarter({ out, tokens, identity, refreshKit: true, systemCss: false });
+    assert.equal((await readFile(path.join(out, 'components/ui/dialog.tsx'), 'utf8')).includes('data-system'), false);
+    assert.deepEqual(JSON.parse(await readFile(path.join(out, KIT_OPTIONS), 'utf8')), { alias: '@enviz/system', systemCss: false });
+    await rm(dir, { recursive: true, force: true });
+  });
+});
+
+describe('brandi product starter --alias and --system-css on the command line', () => {
+  const run = (cwd, ...args) => spawnSync(process.execPath, [path.join(import.meta.dirname, '..', 'scripts', 'brandi.mjs'), 'product', 'starter', ...args], { cwd, encoding: 'utf8' });
+  const project = async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'brandi-starter-flags-'));
+    await mkdir(path.join(dir, 'product'), { recursive: true });
+    await writeFile(path.join(dir, 'product', 'tokens.json'), JSON.stringify(tokens));
+    return dir;
+  };
+
+  test('both flags reach the starter, the summary says so, and the next --kit with neither keeps them', async () => {
+    const dir = await project();
+    const first = run(dir, '--alias', '@enviz/system', '--system-css');
+    assert.equal(first.status, 0, first.stderr || first.stdout);
+    assert.match(first.stdout, /Kit options: import alias @enviz\/system; system\.css, with data-system on the portal content\. Remembered in product\/starter\/\.brandi\/kit-options\.json/);
+    const starter = path.join(dir, 'product', 'starter');
+    assert.ok(existsSync(path.join(starter, 'app', 'system.css')));
+    assert.match(await readFile(path.join(starter, 'components', 'system', 'button.tsx'), 'utf8'), /@enviz\/system\/lib\/utils/);
+    const second = run(dir, '--kit');
+    assert.equal(second.status, 0, second.stderr || second.stdout);
+    assert.match(second.stdout, /Kit options: import alias @enviz\/system/);
+    assert.match(await readFile(path.join(starter, 'components', 'ui', 'tooltip.tsx'), 'utf8'), /data-system=""/);
+    const off = run(dir, '--kit', '--alias', '@', '--system-css=false');
+    assert.equal(off.status, 0, off.stderr || off.stdout);
+    assert.doesNotMatch(off.stdout, /Kit options/);
+    assert.equal(existsSync(path.join(starter, KIT_OPTIONS)), false);
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  test('--alias with no value, or a bad one, fails by saying what an alias is, and writes nothing', async () => {
+    const dir = await project();
+    const none = run(dir, '--alias');
+    assert.notEqual(none.status, 0);
+    assert.match(none.stdout + none.stderr, /--alias needs the import prefix to use, such as --alias @acme\/system/);
+    const bad = run(dir, '--alias', 'enviz');
+    assert.notEqual(bad.status, 0);
+    assert.match(bad.stdout + bad.stderr, /alias "enviz" must be "@"/);
+    assert.equal(existsSync(path.join(dir, 'product', 'starter')), false);
+    await rm(dir, { recursive: true, force: true });
+  });
+});
+
+describe("a kit refresh keeps the lines of next.config.ts the kit does not own", () => {
+  const mine = [
+    'import path from "node:path"',
+    'import type { NextConfig } from "next"',
+    '',
+    'const nextConfig: NextConfig = {',
+    '  reactStrictMode: true,',
+    '  // The starter is imported as source by the app above it: resolve from there.',
+    '  turbopack: {',
+    '    root: path.resolve(import.meta.dirname, "..", ".."),',
+    '  },',
+    '}',
+    '',
+    'export default nextConfig',
+    '',
+  ].join('\n');
+
+  test('a hand-added turbopack.root, with the import it needs, survives --kit, and a second --kit does not repeat it', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'brandi-nextconfig-'));
+    const out = path.join(dir, 'starter');
+    await writeStarter({ out, tokens, identity });
+    const kitConfig = await readFile(path.join(KIT, 'next.config.ts'), 'utf8');
+    assert.equal(await readFile(path.join(out, 'next.config.ts'), 'utf8'), kitConfig, 'a fresh starter has the kit\'s own file');
+    await writeFile(path.join(out, 'next.config.ts'), mine);
+    for (let run = 0; run < 2; run++) {
+      await writeStarter({ out, tokens, identity, refreshKit: true });
+      const after = await readFile(path.join(out, 'next.config.ts'), 'utf8');
+      assert.equal((after.match(/turbopack/g) ?? []).length, 1, `run ${run + 1}: one turbopack block`);
+      assert.match(after, /root: path\.resolve\(import\.meta\.dirname, "\.\.", "\.\."\)/);
+      assert.match(after, /^import path from "node:path"$/m, 'the import the block needs');
+      assert.equal((after.match(/^import type \{ NextConfig \} from "next"$/gm) ?? []).length, 1, 'the kit\'s own import is not doubled');
+      assert.match(after, /The starter is imported as source/, 'its comment travels with it');
+    }
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  test('a starter that never added one gets the kit\'s file exactly, and a config the kit has since given its own turbopack block is not given a second', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'brandi-nextconfig-'));
+    const out = path.join(dir, 'starter');
+    await writeStarter({ out, tokens, identity });
+    await writeFile(path.join(out, 'next.config.ts'), '// edited\nexport default {}\n');
+    await writeStarter({ out, tokens, identity, refreshKit: true });
+    assert.equal(await readFile(path.join(out, 'next.config.ts'), 'utf8'), await readFile(path.join(KIT, 'next.config.ts'), 'utf8'));
+    // A kit that has its own turbopack block wins; the product's is not appended beside it.
+    const kit = path.join(dir, 'kit');
+    await mkdir(kit, { recursive: true });
+    await writeFile(path.join(kit, 'next.config.ts'), 'const c = {\n  reactStrictMode: true,\n  turbopack: { root: "kit" },\n}\nexport default c\n');
+    await writeFile(path.join(out, 'next.config.ts'), mine);
+    refreshKitFiles(out, kit);
+    assert.equal(await readFile(path.join(out, 'next.config.ts'), 'utf8'), await readFile(path.join(kit, 'next.config.ts'), 'utf8'));
+    await rm(dir, { recursive: true, force: true });
+  });
+});
+
 describe('what lib/product.ts reads off the system', () => {
   test("the rail's tone comes from the tokens, aliases followed", () => {
     const of = (rail, text) => ({ color: { tokens: [{ name: 'surface', value: { light: '#FCFDFC', dark: '#191919' } }, { name: 'rail', value: { light: rail, dark: '#111111' } }, { name: 'rail-text-strong', value: { light: text, dark: '#FFFFFF' } }] } });
@@ -311,6 +564,29 @@ describe('what lib/product.ts reads off the system', () => {
   test('the lockup name style is the brand\'s choice, "label" unless product.json says "eyebrow"', () => {
     assert.equal(systemIdentity({}, { brandName: 'Acme' }).lockupName, 'label');
     assert.equal(systemIdentity({ lockup: { name: 'eyebrow' } }, { brandName: 'Acme' }).lockupName, 'eyebrow');
+  });
+
+  test('the current item on the rail is a 3px bar unless product.json says nav.current is "fill"; anything else is refused by name', () => {
+    assert.equal(systemIdentity({}, { brandName: 'Acme' }).navCurrent, 'bar');
+    assert.equal(systemIdentity({ nav: {} }, { brandName: 'Acme' }).navCurrent, 'bar');
+    assert.equal(systemIdentity({ nav: { current: 'bar' } }, { brandName: 'Acme' }).navCurrent, 'bar');
+    assert.equal(systemIdentity({ nav: { current: 'fill' } }, { brandName: 'Acme' }).navCurrent, 'fill');
+    // A typo that quietly gave the bar back would be a brand's decision undone with no message.
+    assert.throws(() => systemIdentity({ nav: { current: 'filled' } }, { brandName: 'Acme' }), /nav\.current "filled" must be "bar" or "fill"/);
+    const fill = generatedFiles(tokens, systemIdentity({ nav: { current: 'fill' } }, { brandName: 'Acme' })).get('lib/product.ts');
+    assert.match(fill, /navCurrent: "fill"/);
+    assert.match(fill, /navCurrent: "bar" \| "fill"/);
+  });
+
+  test('NavItem draws the bar only for "bar": the fill takes rail-current and a heavier label, and the 3px bar goes', () => {
+    const src = readFileSync(path.join(KIT, 'components', 'system', 'nav-item.tsx'), 'utf8');
+    assert.match(src, /PRODUCT\.navCurrent/, 'the style comes from the system');
+    assert.match(src, /currentStyle\?: "bar" \| "fill"/, 'and a board can ask for either');
+    const lines = src.split('\n');
+    const bar = lines.find((l) => l.includes('before:w-[3px]'));
+    assert.match(bar, /^\s*bar && /, 'the 3px bar is drawn only when the style is the bar');
+    assert.doesNotMatch(lines.filter((l) => !l.includes('before:w-[3px]')).join('\n'), /before:absolute/, 'and nowhere else');
+    assert.match(src, /fill && "bg-rail-current font-semibold! hover:bg-rail-current"/, 'the fill is its own solved role, and carries its state in weight as well as tint');
   });
 
   test("the generated file is the kit's own, with the product's values in it, so its types are the ones the components compile against", () => {

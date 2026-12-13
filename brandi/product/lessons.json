@@ -3088,6 +3088,374 @@
     "file": "skills/product-system/references/06-canvas.md",
     "heading": "8. Publishing"
    }
+  },
+  {
+   "id": "L168",
+   "broke": "A brand whose headings are Medium had no way to say so: the generator fixed every heading and figure at 700, so every product built from it set bold headings the brand's guidelines forbid.",
+   "trait": "medium-headings",
+   "guards": [
+    {
+     "kind": "test",
+     "file": "tests/producttokens.test.mjs",
+     "name": "a brand whose headings are Medium says so, and every heading and figure takes the weight"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/02-brand-to-product.md",
+    "heading": "Where the decisions live"
+   }
+  },
+  {
+   "id": "L169",
+   "broke": "A brand whose own colour sits on the assistant's violet, and whose product has no assistant on screen, could not lead its chart with that colour: the generator barred the hue from every series with no way to lift the bar or to name the leading colours.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "test",
+     "file": "tests/producttokens.test.mjs",
+     "name": "a brand with no assistant on screen may lead its chart with its own violet, and name the first series"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/02-brand-to-product.md",
+    "heading": "Where the decisions live"
+   }
+  },
+  {
+   "id": "L170",
+   "broke": "A brand that sets its small labels and eyebrows in a face of their own had no way to say so, so the generator dropped the face and every product set its eyebrows in the body face.",
+   "trait": "medium-headings",
+   "guards": [
+    {
+     "kind": "test",
+     "file": "tests/producttokens.test.mjs",
+     "name": "a brand with a label face sets its eyebrows in it, and the starter and globals carry the face"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/02-brand-to-product.md",
+    "heading": "Where the decisions live"
+   }
+  },
+  {
+   "id": "L171",
+   "broke": "The MetricCard hero check expected the hero's label at a weight of 700 or more, so a brand whose headings are Medium failed a component that was right: the hero still led its row by colour.",
+   "trait": "medium-headings",
+   "guards": [
+    {
+     "kind": "check",
+     "component": "MetricCard",
+     "name": "The hero leads its row with a bolder label and a wider trend, its figure on the others' line"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/05-components.md",
+    "heading": "MetricCard"
+   }
+  },
+  {
+   "id": "L172",
+   "broke": "A DataTable currency column drew $13,180 beside $14,210.50: cents appeared only on the rows that had them, so the decimal points did not line up. The same for percentages (43% beside 36.2%). Fixed as an opt-in, so a brand whose columns are all whole figures is unchanged: a column sets fixed to line its decimals up.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "test",
+     "file": "tests/productformat.test.mjs",
+     "name": "a column of figures carries the same decimals on every row"
+    },
+    {
+     "kind": "check",
+     "component": "DataTable",
+     "name": "A column that asks for fixed decimals draws every amount with the same number, so the points line up"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/03-fundamentals-first.md",
+    "heading": "4. Number formatting"
+   }
+  },
+  {
+   "id": "L173",
+   "broke": "The Menu check 'An action that opens a confirmation hands focus back to the trigger' and the Dialog check 'Escape closes a menu inside the dialog first' failed on every round, alone and on a quiet machine. The starter's install held two copies of Radix's dismissable-layer and focus-scope (radix-ui nests its own), each with its own stack of open layers, so one Escape closed both a menu and its dialog and a dialog opened from a menu could not take focus.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "Menu",
+     "name": "An action that opens a confirmation hands focus back to the trigger when the confirmation closes"
+    },
+    {
+     "kind": "check",
+     "component": "Dialog",
+     "name": "Escape closes a menu inside the dialog first, then the dialog: nothing swallows the second Escape"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L174",
+   "broke": "A DataTable wider than its box scrolled inside a named region with nothing to say so: reviewers in three rounds read the clipped last columns as missing or unreadable. Added as an opt-in cue (default off, so no brand changes): a right-edge fade while the table scrolls sideways.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "DataTable",
+     "name": "A table that scrolls sideways and asks for a cue fades its right edge"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/05-components.md",
+    "heading": "2.3 Data in, not markup"
+   }
+  },
+  {
+   "id": "L175",
+   "broke": "An app that took the starter as source resolved the starter's \"@/lib/utils\" and \"@/components/ui/*\" to its own files, because every Next app maps \"@/*\" to its own src: loudly where the app lacked a file, and silently where it had one, so a Skeleton rendered the app's classes with no error. The starter now takes an import alias (opt-in, default \"@\", output unchanged), written into the source, tsconfig paths and components.json as the kit is copied, and remembered for the next --kit.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "test",
+     "file": "tests/productstarter.test.mjs",
+     "name": "--alias @enviz/system: every \"@/\" in the starter's source, tsconfig paths, components.json and conventions reads the alias, and none is left"
+    },
+    {
+     "kind": "test",
+     "file": "tests/productstarter.test.mjs",
+     "name": "no alias, or \"@\": the starter is the kit's own files byte for byte, and no options file is written"
+    },
+    {
+     "kind": "test",
+     "file": "tests/productstarter.test.mjs",
+     "name": "the alias is remembered: a later --kit with no flag keeps it, \"--alias @\" goes back, and a change without --kit is refused with nothing written"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "An app that already has a theme"
+   }
+  },
+  {
+   "id": "L176",
+   "broke": "An app moving to the system page by page could not import the starter's globals.css, which clears the app's palette and styles html, body and *, and importing the generated tokens as they stood restyled pages that had not moved. The starter now writes app/system.css beside it on request: the same tokens scoped to [data-system], additive, with the radius, shadow and font theme keys routed through plain variables and listed in the file's header.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "test",
+     "file": "tests/productglobals.test.mjs",
+     "name": "every rule that selects anything selects under [data-system]: nothing styles html, body, * or a bare element"
+    },
+    {
+     "kind": "test",
+     "file": "tests/productglobals.test.mjs",
+     "name": "a theme key the host app is likely to define is routed through a plain variable, which the scope sets, and the header lists it"
+    },
+    {
+     "kind": "test",
+     "file": "tests/productstarter.test.mjs",
+     "name": "--system-css writes app/system.css beside globals.css, derived from the same tokens, and a default starter has no such file"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "An app that already has a theme"
+   }
+  },
+  {
+   "id": "L177",
+   "broke": "A dialog, menu, popover, select, sheet, tooltip or hover card rendered into <body>, outside the wrapper that scopes system.css, so portalled content took the host app's radius and colours while the page around it took the system's. With --system-css every portal content in components/ui carries data-system, held against the kit by a test so a portal added without it fails.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "test",
+     "file": "tests/productstarter.test.mjs",
+     "name": "every portal content in components/ui carries data-system, so what Radix renders into <body> stays in scope; and a portal the kit adds without it fails here"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "An app that already has a theme"
+   }
+  },
+  {
+   "id": "L178",
+   "broke": "The rail marked the current page with a 3px bar and nothing else, which a brand that wants a filled highlight could not change, and which the pinned detector (engine 0.1.42) reports as a side-tab warning wherever the rail shows. product.json's nav.current now takes \"fill\": the tint and hairline stay, the bar goes, and the label turns semibold so the state does not rest on a tint 1.3:1 off the rail. The default stays the bar.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "NavItem",
+     "name": "As a fill the current page has no bar, keeps the selected fill and aria-current, and its label is heavier than the others"
+    },
+    {
+     "kind": "check",
+     "component": "NavItem",
+     "name": "As a fill, keyboard focus on the current page is drawn in rail-focus over the fill, at 3:1 or more, in both themes"
+    },
+    {
+     "kind": "check",
+     "component": "NavItem",
+     "name": "As a fill the current page stays outlined in forced colours, and nothing else is outlined at rest"
+    },
+    {
+     "kind": "test",
+     "file": "tests/productstarter.test.mjs",
+     "name": "the current item on the rail is a 3px bar unless product.json says nav.current is \"fill\"; anything else is refused by name"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/02-brand-to-product.md",
+    "heading": "Where the decisions live"
+   }
+  },
+  {
+   "id": "L179",
+   "broke": "The starter command with --kit replaced next.config.ts with the kit's copy and dropped a turbopack.root line the product had added for an app that takes the starter as source, so the build picked the wrong project root until the line was put back by hand, every round. The refresh now carries the product's turbopack block, its comment and the import it reads into the kit's file.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "test",
+     "file": "tests/productstarter.test.mjs",
+     "name": "a hand-added turbopack.root, with the import it needs, survives --kit, and a second --kit does not repeat it"
+    },
+    {
+     "kind": "test",
+     "file": "tests/productstarter.test.mjs",
+     "name": "a starter that never added one gets the kit's file exactly, and a config the kit has since given its own turbopack block is not given a second"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L180",
+   "broke": "The kit pinned shadcn 4.23.1, whose dependency tree reached a vulnerable minimatch through @ts-morph/common (GHSA-c859-jr93-m5j4). The kit now pins 4.24.1.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "test",
+     "file": "tests/productstarter.test.mjs",
+     "name": "the kit's shadcn CLI is 4.24.1 or later, past the minimatch advisory it pulled in through @ts-morph/common"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "8. Versions"
+   }
+  },
+  {
+   "id": "L181",
+   "broke": "The filled current item on a navy rail sat 1.36:1 off the rail and 1.19:1 off a hovered item, with white labels on both, so with the bar gone no mark on the current page reached 3:1 (WCAG 1.4.11) and it differed from hover by a weight step alone. nav.current \"fill\" now takes its own role, rail-current, solved to 3:1 against the rail with the label at 4.5:1 on it in both themes, and a rail that cannot hold both is refused by name.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "test",
+     "file": "tests/producttokens.test.mjs",
+     "name": "a filled current item holds 3:1 against the rail, its label holds 4.5:1 on it, and it stands apart from hover, in both themes; the bar leaves the tokens as they were"
+    },
+    {
+     "kind": "check",
+     "component": "NavItem",
+     "name": "As a fill the current page is 3:1 or more off the rail with its label at 4.5:1 or more on it, and it stands apart from a hovered item, in both themes"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/02-brand-to-product.md",
+    "heading": "Where the decisions live"
+   }
+  },
+  {
+   "id": "L182",
+   "broke": "In forced colours the focus ring on the current rail item was a double line drawn 1px outside the item, though the rail's list scrolls and clips a ring outside it, and every other rail state draws its ring inside.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "test",
+     "file": "tests/productglobals.test.mjs",
+     "name": "in forced colours the focus ring on the current rail item is drawn inside its box, because the rail's list scrolls and clips a ring outside it"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "Focus, in every component"
+   }
+  },
+  {
+   "id": "L183",
+   "broke": "SignInFields hard-coded \"[name]@example.com\" in the email field, which a real product's sign-in cannot show, and the Enviz app patched the DOM after hydration to remove it. emailPlaceholder now sets it, the kit's sample stays the default, and an empty string shows none.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "SignInFields",
+     "name": "The email field shows the kit's sample until the product gives its own, and shows none when given an empty one"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L184",
+   "broke": "The account button on the rail failed axe's label-content-name-mismatch: its name and role sat in two spans with no space between them, so its visible text read as one word run against the accessible name, and the kit's bracketed sample names hid it. The two lines are now written with a space, and the check strips punctuation as axe does.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "Sidebar",
+     "name": "The account button's visible text holds its words apart, so it stays inside the accessible name (WCAG 2.5.3)"
+    },
+    {
+     "kind": "check",
+     "component": "WorkspaceSwitcher",
+     "name": "The account button's visible text holds its words apart, so it stays inside the accessible name (WCAG 2.5.3)"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L185",
+   "broke": "RouteFocus moved focus to main on first load in development, drawing a ring round the whole page: it skipped the first render with a flag, and React StrictMode runs the effect twice, so the second run focused main. It now moves focus only when the path differs from the one it last saw.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "starter",
+     "name": "A page loaded fresh leaves focus alone: main is not focused until a client navigation moves it"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L186",
+   "broke": "The rail's ProductLockup cut a two-word product name with an ellipsis beside the mark at 240px, so the product's own name was not whole on screen and the app stacked the lockup by hand. The name wraps now, and drops under the mark with its hairline when there is no room beside it.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "ProductLockup",
+     "name": "A long name wraps and is never cut with an ellipsis, and the lockup stays inside the rail"
+    },
+    {
+     "kind": "check",
+     "component": "ProductLockup",
+     "name": "A two-word name is whole wherever it sits, beside the mark when the mark, hairline and the name's minimum width fit, and under it with its hairline when they do not"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
   }
  ]
 }

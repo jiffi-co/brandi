@@ -27,7 +27,8 @@ const rail = (inner) => `<div style="box-sizing: border-box; width: 256px;" clas
 
 const states = [
   { label: "Home", href: "#home", icon: "House" },
-  { label: "Approvals", href: "#approvals", icon: "ClipboardCheck", current: true, count: 3, attention: true },
+  // The bar and the fill are asked for by name: the boards and checks are the system's own, whichever the product picked.
+  { label: "Approvals", href: "#approvals", icon: "ClipboardCheck", current: true, currentStyle: "bar", count: 3, attention: true },
   { label: "Timesheets", href: "#timesheets", icon: "Clock", count: 1, attention: true },
   { label: "Invoices", href: "#invoices", icon: "Receipt", count: 12 },
   { label: "Overdue", href: "#overdue", sub: true, count: 4 },
@@ -43,7 +44,8 @@ export default {
     { name: "label", type: "string", doc: "The destination, as people say it: Approvals." },
     { name: "href", type: "string", doc: "Where it goes, through the system's link, so production gets client navigation." },
     { name: "icon", type: "IconName", doc: "18px on the rail. The icons-only rail shows nothing else, so every top-level item has one." },
-    { name: "current", type: "boolean", default: "false", doc: 'The page people are on: rail-selected with a hairline, a bar in rail-text-strong, and aria-current="page".' },
+    { name: "current", type: "boolean", default: "false", doc: 'The page people are on: rail-selected with a hairline, a bar in rail-text-strong (or, as a fill, a heavier label), and aria-current="page".' },
+    { name: "currentStyle", type: '"bar" | "fill"', doc: "How the current page is marked: bar, a 3px marker, or fill, the tint alone with a heavier label. The product's own choice (product.json, nav.current) unless a board asks." },
     { name: "count", type: "number", doc: "Work waiting there. Zero shows nothing." },
     { name: "attention", type: "boolean", default: "false", doc: "The count waits on the reader: it takes the highlight and reads 3 need you. Without it the count is grey and reads 3 waiting on others." },
     { name: "sub", type: "boolean", default: "false", doc: "A nested item under the one above: indented under its label, without an icon. The icons-only rail leaves it out." },
@@ -64,7 +66,8 @@ export default {
       "The current page takes rail-selected with a 1px hairline in rail-line, and its text and icon take rail-text-strong. Hover takes rail-hover.",
       "The fill is a step off the rail, about 1.3:1, so a 3px bar at the item's start, in rail-text-strong, carries the state at 3:1 or more against the rail and the fill (WCAG 1.4.11).",
       "A count takes the highlight with on-highlight text when it waits on the reader, and rail-muted when it waits on someone else. On the current row a grey count switches to rail-text.",
-      "Focus is drawn inside the item in rail-focus, because the rail's list scrolls and would clip a ring outside it. In forced colours the current page is outlined, with a double line when it also has focus.",
+      "As a fill (nav.current in product.json, or currentStyle) the 3px bar goes and the fill carries the state itself: the current page takes rail-current, a fill the tokens solve to 3:1 or more against the rail (WCAG 1.4.11) with its label, rail-text-strong, at 4.5:1 or more on it, in both themes. That is a stronger step than rail-selected, which stays the quiet ground beneath a bar and the hover-sized step. The label also turns semibold, aria-current says it, and forced colours outline it. A rail that cannot hold both ratios on one fill (a mid-tone or light rail) is refused by name when the tokens are built, and takes the bar.",
+      "Focus is drawn inside the item in rail-focus, because the rail's list scrolls and would clip a ring outside it, and it shows over the fill. In forced colours the current page is outlined, with a double line when it also has focus.",
     ],
     Rules: [
       "Counts mean work: a highlight count is waiting on the reader, a grey count on someone else. Never a count of things nobody has to act on.",
@@ -75,7 +78,7 @@ export default {
       "The current page was marked by its fill alone, 1.32:1 on a dark rail (a second brand's round 2): the bar carries it at 3:1 or more.",
     ],
   },
-  frame: { width: 960, height: 900 },
+  frame: { width: 960, height: 1100 },
   examples: [
     {
       id: "states",
@@ -83,6 +86,13 @@ export default {
       markup: rail(`<x-import component-from-global-scope="NS.NavGroup" items="{{states}}"></x-import>`),
       layout: "block",
       vals: { states },
+    },
+    {
+      id: "fill",
+      title: "The current page as a fill, with no bar",
+      markup: rail(`<x-import component-from-global-scope="NS.NavGroup" items="{{fillStates}}"></x-import>`),
+      layout: "block",
+      vals: { fillStates: states.map((item) => ({ ...item, currentStyle: "fill" })) },
     },
     {
       id: "icons",
@@ -232,6 +242,71 @@ export default {
     {
       name: "In forced colours the current page stays outlined, and nothing else is outlined at rest",
       example: "states",
+      forcedColors: true,
+      async run({ scope, expect }) {
+        expect.equal(await scope.getByRole("link", { name: "Approvals, 3 need you" }).evaluate((el) => getComputedStyle(el).outlineStyle), "solid", "the current page's outline")
+        expect.equal(await scope.getByRole("link", { name: "Home" }).evaluate((el) => getComputedStyle(el).outlineStyle), "none", "no outline at rest")
+      },
+    },
+    {
+      name: "As a fill the current page has no bar, keeps the selected fill and aria-current, and its label is heavier than the others",
+      example: "fill",
+      async run({ scope, expect }) {
+        const link = scope.getByRole("link", { name: "Approvals, 3 need you" })
+        const [bar, bg, want, weight, current] = await link.evaluate((el, p) => {
+          const f = new Function(`return (${p})`)()
+          const before = getComputedStyle(el, "::before")
+          return [before.content !== "none" && before.width === "3px", getComputedStyle(el).backgroundColor, f(el, "backgroundColor", "var(--rail-current)"), Number(getComputedStyle(el).fontWeight), el.getAttribute("aria-current")]
+        }, probe.toString())
+        expect(!bar, "no 3px bar")
+        expect.equal(bg, want, "the current page's fill")
+        expect.equal(current, "page", "aria-current")
+        const rest = Number(await scope.getByRole("link", { name: "Home" }).evaluate((el) => getComputedStyle(el).fontWeight))
+        expect(weight > rest, `the current label (${weight}) is heavier than the others (${rest})`)
+        expect.equal(await scope.locator("[aria-current]").count(), 1, "one current item")
+      },
+    },
+    {
+      name: "As a fill the current page is 3:1 or more off the rail with its label at 4.5:1 or more on it, and it stands apart from a hovered item, in both themes",
+      example: "fill",
+      themes: ["light", "dark"],
+      async run({ scope, expect, theme }) {
+        const link = scope.getByRole("link", { name: "Approvals, 3 need you" })
+        const [fill, ground, label, hover] = await link.evaluate((el, p) => {
+          const f = new Function(`return (${p})`)()
+          const s = getComputedStyle(el)
+          return [s.backgroundColor, f(el, "backgroundColor", "var(--rail)"), s.color, f(el, "backgroundColor", "var(--rail-hover)")]
+        }, probe.toString())
+        expect.atLeast(Number(contrast(fill, ground).toFixed(2)), 3, `${theme}: the fill against the rail`)
+        expect.atLeast(Number(contrast(label, fill).toFixed(2)), 4.5, `${theme}: the label on the fill`)
+        expect.atLeast(Number(contrast(fill, hover).toFixed(2)), 2, `${theme}: the fill against a hovered item`)
+        const count = scope.getByRole("link", { name: "Approvals, 3 need you" }).locator('[data-slot="nav-item-count"]')
+        expect.equal(await count.evaluate((el) => el.getBoundingClientRect().width > 0), true, "the count is there")
+      },
+    },
+    {
+      name: "As a fill, keyboard focus on the current page is drawn in rail-focus over the fill, at 3:1 or more, in both themes",
+      example: "fill",
+      themes: ["light", "dark"],
+      async run({ page, scope, expect, theme }) {
+        await scope.getByRole("link", { name: "Home" }).focus()
+        await page.keyboard.press("Tab")
+        const link = scope.getByRole("link", { name: "Approvals, 3 need you" })
+        const [focused, style, offset, colour, want, fill] = await link.evaluate((el, p) => {
+          const f = new Function(`return (${p})`)()
+          const s = getComputedStyle(el)
+          return [el === document.activeElement, s.outlineStyle, s.outlineOffset, s.outlineColor, f(el, "color", "var(--rail-focus)"), s.backgroundColor]
+        }, probe.toString())
+        expect(focused, "Tab from Home lands on the current page")
+        expect.equal(style, "solid", "a focus ring from the keyboard")
+        expect.equal(offset, "-2px", "drawn inside the item, over the fill")
+        expect.equal(colour, want, "in rail-focus")
+        expect.atLeast(Number(contrast(colour, fill).toFixed(2)), 3, `${theme}: the ring against the fill`)
+      },
+    },
+    {
+      name: "As a fill the current page stays outlined in forced colours, and nothing else is outlined at rest",
+      example: "fill",
       forcedColors: true,
       async run({ scope, expect }) {
         expect.equal(await scope.getByRole("link", { name: "Approvals, 3 need you" }).evaluate((el) => getComputedStyle(el).outlineStyle), "solid", "the current page's outline")

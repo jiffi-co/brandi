@@ -6,7 +6,7 @@ import path from 'node:path';
 
 import { driftCheck, driftReport } from '../scripts/productdrift.mjs';
 import { buildProductTokens, toProductCss } from '../scripts/producttokens.mjs';
-import { toStarterGlobals } from '../scripts/productglobals.mjs';
+import { toStarterGlobals, toSystemCss } from '../scripts/productglobals.mjs';
 import { buildSystem } from '../scripts/system.mjs';
 import { artboard, canvasManifest } from '../scripts/canvas.mjs';
 import { resolveLogicNs } from '../scripts/productdocs.mjs';
@@ -114,6 +114,20 @@ describe('the drift check', () => {
     const docs = (await driftCheck({ productDir: dir, starter })).differences.filter((d) => d.area === 'docs');
     assert.deepEqual(docs.map((d) => d.where), ['docs/README.md: radius-md 99px', ...(tokens.radius.tokens.find((t) => t.name === 'radius-sm').value === '3px' ? [] : ['docs/README.md: radius-sm 3px'])]);
     assert.match(docs[0].expected, new RegExp(`product/tokens\\.json radius-md ${md}`));
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  test("a starter's system.css is held to the tokens like globals.css, and its absence is not a difference", async () => {
+    const { dir, starter } = await product();
+    const globals = () => driftCheck({ productDir: dir, starter }).then((r) => r.differences.filter((d) => d.area === 'globals'));
+    assert.deepEqual(await globals(), [], 'no system.css, no difference');
+    await writeFile(path.join(starter, 'app', 'system.css'), toSystemCss(toStarterGlobals(tokens)));
+    assert.deepEqual(await globals(), [], 'the one the tokens produce');
+    await writeFile(path.join(starter, 'app', 'system.css'), `${toSystemCss(toStarterGlobals(tokens))}\n/* hand edit */\n`);
+    const found = await globals();
+    assert.equal(found.length, 1);
+    assert.match(found[0].where, /app\/system\.css$/);
+    assert.match(found[0].expected, /brandi product starter --system-css/);
     await rm(dir, { recursive: true, force: true });
   });
 

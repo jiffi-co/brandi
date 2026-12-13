@@ -293,6 +293,7 @@ ${fontLine('sans', '--font-brand-sans', fam.sans, 'ui-sans-serif, system-ui, san
 ${fontLine('heading', '--font-brand-sans', fam.sans, 'ui-sans-serif, system-ui, sans-serif')}
 ${fontLine('display', '--font-brand-display', fam.display, 'Georgia, serif')}
 ${fontLine('mono', '--font-brand-mono', fam.mono, 'ui-monospace, monospace')}
+${fam.label ? fontLine('label', '--font-brand-label', fam.label, 'ui-sans-serif, system-ui, sans-serif') : ''}
 
   /* max-w-measure caps prose at about 70 characters. Not max-w-prose: a ch is the width of a zero. */
   --container-measure: var(--measure);
@@ -430,12 +431,16 @@ ${textureRule(tokens)}/* Loading states: under a second, people see nothing; aft
     outline-offset: -2px;
   }
   /* focus on something that is also current: a double line, so both still read */
-  [data-slot="sidebar-menu-button"][data-active="true"]:focus-visible,
   [data-slot="tabs-trigger"][data-state="active"]:focus-visible,
   [data-slot="filter-chip"][aria-pressed="true"]:focus-visible,
   [data-slot="section-nav-link"][aria-current="true"]:focus-visible {
     outline: 3px double CanvasText;
     outline-offset: 1px;
+  }
+  /* the rail's list scrolls and clips a ring drawn outside an item, so its current item's double line sits inside it */
+  [data-slot="sidebar-menu-button"][data-active="true"]:focus-visible {
+    outline: 3px double CanvasText;
+    outline-offset: -3px;
   }
   /* line tabs scroll sideways, which would clip an outline drawn outside them */
   [data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"]:focus-visible {
@@ -517,6 +522,151 @@ export function toShadcnTheme(tokens, { shadcn = SHADCN } = {}) {
   };
 }
 
+// The theme namespaces whose keys a host app is likely to define for itself. Tailwind inlines a key's value into each
+// utility, so one key holds one value in one build: where both files define it, the later file wins on every page.
+const ROUTED_KEYS = /^(\s*)(--(?:radius|shadow|font)-[a-z0-9-]+):\s*(.*);\s*$/;
+
+/** The rules of a stylesheet's top level, each as { prelude, body }. Comments are removed first by the caller. */
+function topRules(text) {
+  const rules = [];
+  let depth = 0;
+  let start = 0;
+  let prelude = '';
+  let bodyStart = 0;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '{') {
+      if (depth === 0) { prelude = text.slice(start, i).trim(); bodyStart = i + 1; }
+      depth++;
+    } else if (text[i] === '}' && --depth === 0) {
+      rules.push({ prelude, body: text.slice(bodyStart, i) });
+      start = i + 1;
+    }
+  }
+  return rules;
+}
+
+// A selector list, split on the commas that are not inside [] or ().
+function splitSelectors(list) {
+  const out = [];
+  let depth = 0;
+  let cur = '';
+  for (const c of list) {
+    if (c === '[' || c === '(') depth++;
+    else if (c === ']' || c === ')') depth--;
+    if (c === ',' && depth === 0) { out.push(cur.trim()); cur = ''; } else cur += c;
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out;
+}
+
+// One selector, under the scope: html and body are the scope itself, * is the scope and everything in it.
+const underScope = (sel) => (sel === 'html' || sel === 'body' ? ['[data-system]'] : sel === '*' ? ['[data-system]', '[data-system] *'] : [`[data-system] ${sel}`]);
+
+function scopeRules(text, indent = '  ') {
+  return topRules(text).map(({ prelude, body }) => {
+    if (prelude.startsWith('@media') || prelude.startsWith('@supports')) return `${indent}${prelude} {\n${scopeRules(body, `${indent}  `)}${indent}}\n`;
+    const sels = splitSelectors(prelude).flatMap(underScope);
+    return `${indent}${sels.join(`,\n${indent}`)} {${body.replace(/\s+$/, '').replace(/\n[ \t]*(?=\n)/g, '')}\n${indent}}\n`;
+  }).join('');
+}
+
+/**
+ * The starter's system.css: globals.css for an app that already has a theme and moves to the system page by page.
+ * Derived from the same text toStarterGlobals writes, so the two cannot drift. Where globals.css is the whole stylesheet,
+ * this one is additive:
+ *   - every token rule applies under [data-system] (the root element, or a wrapper), in both themes;
+ *   - no Tailwind import, no `--color-*: initial` style reset, and no base styles on html, body or *: the base layer, the type
+ *     utilities and the forced-colours rules sit under the scope too;
+ *   - a theme key in the radius, shadow or font namespaces is routed through a plain variable (`--radius-2xl: var(--radius-2xl)`),
+ *     and the scope sets the system's value on that variable. The file's header lists them: an app that defines one of the same
+ *     keys routes its own value through a plain variable the same way, so neither reaches the other's pages.
+ * Portal content (a dialog, a menu) renders into <body>, outside any wrapper, so the components that render one carry data-system
+ * themselves (the starter's --system-css writes that into components/ui).
+ */
+export function toSystemCss(globalsCss) {
+  const src = globalsCss.split('\n');
+  const find = (prefix) => {
+    const k = src.findIndex((l) => l.startsWith(prefix));
+    if (k < 0) throw new Error(`toSystemCss: globals.css has no line starting "${prefix}", so system.css cannot be derived from it. Update toSystemCss in productglobals.mjs.`);
+    return k;
+  };
+  const kPointer = find('@custom-variant pointer-coarse');
+  const kTokens = find('/* 2. Tokens');
+  const kTheme = find('@theme inline');
+  const kType = find('/* 5. Type styles');
+  const kBase = find('/* 6. Base');
+  const kForced = find('/* 7. Windows High Contrast');
+
+  // Tokens and shadcn variables: each selector list rewritten to the scope.
+  const tokens = [];
+  const block = src.slice(kTokens, kTheme);
+  for (let j = 0; j < block.length; j++) {
+    const line = block[j];
+    if (line && !/^[ \t/}*]/.test(line) && (line.endsWith(',') || line.endsWith('{'))) {
+      const list = [];
+      for (; ; j++) {
+        list.push(block[j]);
+        if (block[j].trimEnd().endsWith('{')) break;
+      }
+      const items = list.join(' ').trimEnd().replace(/\{$/, '').split(',').map((x) => x.trim()).filter(Boolean);
+      const scoped = items.flatMap((it) => {
+        if (it === ':root') return [':root[data-system]', '[data-system]'];
+        if (it === '.dark') return ['[data-system].dark', '.dark [data-system]'];
+        if (/^\[data-theme=/.test(it)) return [`[data-system]${it}`, `${it} [data-system]`];
+        throw new Error(`toSystemCss: unexpected selector ${it} in the token rules`);
+      });
+      tokens.push(`${scoped.join(',\n')} {`);
+    } else tokens.push(line);
+  }
+
+  // The theme: the resets go, and the keys a host app might define itself read plain variables.
+  const routed = [];
+  const keys = [];
+  const theme = src.slice(kTheme, kType).filter((l) => !/^\s*--[a-z]+-\*:\s*initial;/.test(l)).map((l) => {
+    const m = ROUTED_KEYS.exec(l);
+    if (!m) return l;
+    const [, indent, key, value] = m;
+    keys.push(key);
+    if (value === `var(${key})`) return l;
+    routed.push(`  ${key}: ${value};`);
+    return `${indent}${key}: var(${key});`;
+  });
+  const plain = routed.length ? [`:root[data-system],\n[data-system] {\n${routed.join('\n')}\n}`] : [];
+
+  const strip = (lines) => lines.join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
+  const baseInner = (() => { const t = strip(src.slice(kBase, kForced)); return t.slice(t.indexOf('{') + 1, t.lastIndexOf('}')); })();
+
+  const header = [
+    '/* system.css: the product system for an app that already has a theme. Generated from globals.css by `brandi product starter --system-css`;',
+    '   regenerate it, never edit a value here.',
+    '',
+    '   Additive and scoped. Put data-system on the root element or on a wrapper, and everything under it takes the system; pages outside it',
+    '   are untouched. There is no Tailwind import, no theme reset and no style on html, body or *: load this file after the import of Tailwind itself.',
+    '   Your app needs a `dark` variant that matches .dark or [data-theme="dark"], as globals.css declares.',
+    '',
+    '   Tailwind inlines a theme key into the utilities that use it, so one key holds one value in a build. These keys are routed through',
+    '   plain variables here, with the system\'s values set under [data-system]. If your own @theme defines any of them, do the same for',
+    '   yours: write `--radius-sm: var(--radius-sm);` in the theme and give the old value as a plain variable at :root, or this file',
+    '   changes pages that have not moved. The keys:',
+    ...keys.reduce((rows, k) => { const last = rows[rows.length - 1]; if (last && last.length + k.length < 130) rows[rows.length - 1] = `${last}, ${k}`; else rows.push(`   ${k}`); return rows; }, []).map((r, i, all) => `${r}${i === all.length - 1 ? '' : ','}`),
+    '*/',
+  ].join('\n');
+
+  return [
+    header,
+    src.slice(kPointer, kTokens).join('\n'),
+    tokens.join('\n'),
+    theme.join('\n'),
+    ...plain,
+    src.slice(kType, kBase).join('\n'),
+    '/* 6. Base, under the scope */',
+    `@layer base {\n${scopeRules(baseInner)}}`,
+    '/* 7. Windows High Contrast, under the scope */',
+    scopeRules(strip(src.slice(kForced)), '').trimEnd(),
+    '',
+  ].join('\n');
+}
+
 /**
  * The command line, for when this file runs as tools/build-globals.mjs.
  * Returns the exit code rather than calling process.exit, so it can be tested.
@@ -547,4 +697,4 @@ if (runPath && import.meta.url === pathToFileURL(runPath).href) {
   process.exitCode = runCli(process.argv.slice(2));
 }
 
-export default { toStarterGlobals, toShadcnTheme, railIsDark, railMarks, runCli, SHADCN };
+export default { toStarterGlobals, toSystemCss, toShadcnTheme, railIsDark, railMarks, runCli, SHADCN };

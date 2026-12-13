@@ -32,7 +32,7 @@ Versions live in the kit's `package.json`, pinned exactly and tested together (s
 
 | Kind | What | How it changes |
 | --- | --- | --- |
-| Generated | `app/globals.css`, `app/fonts.ts`, `system/tokens.json`, `system/system.json`, `lib/format-locale.js`, `lib/product.ts`, `tools/build-globals.mjs` and `components/system/index.ts` | `$A product starter` rewrites them on every run. A hand edit is undone by the next run |
+| Generated | `app/globals.css`, `app/fonts.ts`, `app/system.css` (only with `--system-css`), `system/tokens.json`, `system/system.json`, `lib/format-locale.js`, `lib/product.ts`, `tools/build-globals.mjs` and `components/system/index.ts` | `$A product starter` rewrites them on every run. A hand edit is undone by the next run |
 | Generated until taken over | `PRODUCT.md` and `DESIGN.md` | Rewritten while they end on the generated marker, kept once it is deleted (section 7) |
 | Generated from the brand's files | `lib/brand.ts` | Its types and the kit's stand-in mark stay; its `BRAND` comes from the marks product.json's `brand` block names, or from brand.json's logo master. With no logo drawn, `BRAND` carries the stand-in under the brand's name, and the starter says so (below) |
 | Kit | `components/ui/` (shadcn, patched), `components/system/` (the system's components and their definitions), `lib/`, `hooks/`, `canvas/` and `tools/` | Copied on the first run, then the product's. `$A product starter --kit` copies them again |
@@ -230,6 +230,42 @@ styles, the role utilities, the rail's marks and the forced-colours rules live o
 and loads none of them: the project loads its own. Host the file anywhere and `npx shadcn add <url>`
 works the same.
 
+### An app that already has a theme
+
+An app that takes the starter as source and moves to the system page by page meets three problems that a
+standalone starter never has. Each has an option on `$A product starter`, and the starter remembers the options
+(`.brandi/kit-options.json`) so a later `--kit` does not undo them. Without them the starter is the kit's own files.
+
+```
+$A product starter --kit --alias @acme/system --system-css
+```
+
+- **`--alias @acme/system`: the starter's imports.** The kit imports itself as `@/lib/utils`, and every Next app maps `@/*`
+  to its own `src/`. An app that reads the starter as source then resolves the starter's `@/lib/utils` to its own file. Where
+  the app lacks a file the build fails; where both have one it resolves quietly to the app's, and the component renders with
+  the wrong classes and no error. The alias is written in place of `@/` in the kit's source, `tsconfig.json` `paths`,
+  `components.json` `aliases` and `CONVENTIONS.md`, as the kit is copied. The app maps `"@acme/system/*"` to the starter's
+  folder in its own `tsconfig.json` and bundler. `bundle` builds from the starter's own tsconfig and `drift` reads no source
+  paths, so both run as before.
+  `--alias @` goes back. An alias that is not `@` or a scope with a name (`@acme/system`) is refused.
+- **`--system-css`: tokens that restyle only what has moved.** `app/globals.css` is the whole stylesheet: it imports Tailwind,
+  clears the colour, radius and shadow namespaces and styles `html`, `body` and `*`, so it cannot sit beside another theme.
+  `app/system.css` carries the same tokens, the type utilities, the base layer and the forced-colours rules under
+  `[data-system]`, in both themes, with no import, no reset and nothing on `html`, `body` or `*`. The app puts
+  `data-system` on the shell's root element and imports the file after Tailwind. Tailwind inlines a theme key into every
+  utility that uses it, so a key can hold one value in a build: the radius, shadow and font keys are routed through plain
+  variables (`--radius-sm: var(--radius-sm)`), the scope sets the system's value, and the file's header lists the keys. An app
+  that defines any of them in its own `@theme` routes its value the same way and keeps the old one as a plain variable at `:root`.
+  The app also needs a `dark` variant that matches `.dark` or `[data-theme="dark"]`.
+- **Portal content carries `data-system`.** Radix renders a dialog, menu, popover, select, sheet, tooltip or hover card into
+  `<body>`, outside the wrapper, so the scope never reached it. `--system-css` puts `data-system=""` on the outermost element of
+  each (the table is `PORTAL_CONTENT` in `scripts/productstarter.mjs`, held against the kit by a test, so a portal added
+  without it fails). The attribute does nothing in a standalone starter, but it is only written with the option, so a default
+  starter stays the kit byte for byte.
+
+Both options change the kit's own files as they are copied, so changing either on an existing starter needs `--kit`. Edits made by hand to
+a kit file are replaced by `--kit`, as ever, and a file the product wrote keeps the imports it was written with.
+
 ### How the tokens become `globals.css`
 
 One generator, used in two places, so the two cannot drift. The skill runs it:
@@ -290,7 +326,7 @@ It writes seven parts, in this order:
 | `destructive`, `destructive-foreground` | `danger-solid`, `on-danger` |
 | `border`, `input`, `ring` | `line`, `line-control`, `focus` |
 | `chart-1` to `chart-6` | `series-1` to `series-6` |
-| `sidebar` and its parts | `rail`, `rail-text`, `brand`, `on-brand`, `rail-selected`, `rail-text-strong`, `rail-line`, `rail-focus` |
+| `sidebar` and its parts | `rail`, `rail-text`, `brand`, `on-brand`, `rail-selected`, `rail-current`, `rail-text-strong`, `rail-line`, `rail-focus` |
 
 The generator refuses to run when the tokens lack a role this table needs, and names the missing
 ones.
@@ -440,7 +476,7 @@ reads. That agrees while the shell fills the window.
 
 | Composite | Contract |
 | --- | --- |
-| `RouteFocus` | After a client navigation, moves focus to `#main`, so keyboard and screen-reader users start at the top of the new page. Skips the first render. Rendered once in the root layout, inside Suspense, because it reads the path. Needs `<main id="main" tabIndex={-1}>` in the shell and in every full-page state |
+| `RouteFocus` | After a client navigation, moves focus to `#main`, so keyboard and screen-reader users start at the top of the new page. Never moves it on first load, only when the path changes. Rendered once in the root layout, inside Suspense, because it reads the path. Needs `<main id="main" tabIndex={-1}>` in the shell and in every full-page state |
 | `PageHeader` | Breadcrumbs, the title, one line of description capped at the measure, meta badges (status, the sample-data badge), actions, `primaryAction`, and tabs as children. The title is the page's one `h1`, focusable from script only (`tabIndex={-1}`, `data-slot="page-title"`). `primaryAction` sits last among the actions and moves to the shell's foot bar on phones. `focusPageTitle()` puts focus on the title after an action removes the control people pressed, unless focus is already somewhere useful |
 | `Breadcrumbs` | From two levels deep. A `nav` named Breadcrumb over an ordered list. The last item is the current page (`aria-current="page"`), and every link has a 24px target. A name cut short keeps a route to the full text that works without a mouse. The last starter relied on `title`, which needs one (`03-fundamentals-first.md`) |
 | `MetricCard`, `Delta` | MetricCard shows what is counted, the figure through the formatter, the change, what it is compared with, and a footnote. Its state is `ready`, `loading`, or `unavailable` when a source is down, which says so instead of drawing a zero nobody measured. A container query drops the figure to the smaller style when the card itself is narrow. In Delta the arrow gives the direction and the colour the judgement, and screen readers hear both in words ("Up 6.2%, better vs last month"). Costs and churn are `goodWhen="down"`. Rates change in points |
@@ -511,6 +547,13 @@ Each is a rule, then the cause that taught it. All of them come from the last bu
 
 ### In Next.js
 
+- **Move focus only when the path changes from the one the page loaded on.** `RouteFocus` used a first-render flag, and React
+  StrictMode (`next dev`) runs an effect twice, so the second run focused `<main>` on first load and drew a ring round the whole
+  page. It now remembers the path it last saw and moves focus only when that changes.
+- **Add a `turbopack` block to `next.config.ts` and it survives `--kit`.** An app that takes the starter as source tells
+  Turbopack where the project root is (`turbopack: { root: ... }`). The kit's copy replaced the file and dropped the line, and the
+  build then picked the wrong root until someone restored it by hand, every round. `$A product starter --kit` now carries the block
+  (with its comment, and the import it reads) into the kit's file. A kit that gains its own `turbopack` block wins.
 - **Keep the title template in the root layout.** In a route group's layout it misses the page
   beside it and the 404.
 - **With Cache Components on, read the URL and the request inside Suspense.** Outside a Suspense
@@ -531,6 +574,18 @@ Each is a rule, then the cause that taught it. All of them come from the last bu
   An internal tool can accept that as a recorded deviation (`08-quality-gates.md`). Anything else
   checks before anything suspends, or in `proxy`.
 
+### In the components
+
+- **Write a space between two lines of text in one control.** An account button showed a name and a role in two spans with no
+  space between them, so its visible text read "Alex FixtureOwner" and axe's label-content-name-mismatch (WCAG 2.5.3) failed
+  it against the accessible name "Alex Fixture, Owner, account menu". The kit's bracketed sample names hid it: the check now
+  strips punctuation as axe does, and a real name is what trips it.
+- **Let a product give its own sample.** SignInFields hard-coded "[name]@example.com" in the email field, which no real
+  sign-in wants. `emailPlaceholder` sets it, and `""` shows none.
+- **Wrap the product's name in the lockup, never cut it.** The rail's lockup cut "Command Centre" with an ellipsis beside the mark
+  at 240px, and the product stacked it by hand. The name wraps, and drops under the mark with its hairline when even two
+  lines will not fit beside it.
+
 ### In shadcn, Tailwind and the libraries
 
 - **Write colours as roles.** `--color-*: initial` removes Tailwind's palette, so `bg-blue-500`
@@ -550,6 +605,14 @@ Each is a rule, then the cause that taught it. All of them come from the last bu
 - **Don't name a page section "Notifications".** Sonner gives its toast region that name.
 - **Route movement through tw-animate-css's variables.** Reduced motion zeroes them. Movement that
   bypasses them keeps moving.
+
+- **One copy of each Radix layer package.** `radix-ui` carries its own nested copies of
+  `@radix-ui/react-dismissable-layer` and `react-focus-scope`, so an install can hold two versions at
+  once: the dialog on one, the menu on the other. Each copy keeps its own stack of open layers, so one
+  Escape closed a menu and the dialog around it, and a dialog opened from a menu could not take focus
+  from the closing menu. The kit's package.json pins one version of each in `overrides`. The Menu
+  focus check and the Dialog second-Escape check fail without it; they failed every round of one run
+  before the cause was found.
 
 ### In the brand assets
 
@@ -625,6 +688,10 @@ This file pins nothing, because a pinned version here would be wrong within mont
 names them. Each round's record writes down every tool that ran (`08-quality-gates.md`), and
 `standards` checks the stack monthly (`09-operate.md`). A library upgrade re-runs the full gates:
 the chart tick rename in section 5 is what an unchecked upgrade costs.
+
+The kit's shadcn CLI is a dev dependency the vendoring script and `npx shadcn` use, and it reaches `minimatch` through `@ts-morph/common`:
+4.22.2 to 4.23.1 fixed one advisory there, and 4.24.1 fixed GHSA-c859-jr93-m5j4. Run `npm audit` on a fresh install of the kit after
+any bump, and keep the count at zero for the packages the kit pins.
 
 Before using a framework API remembered from an older version, read the docs that ship with the
 installed framework, in `node_modules/next/dist/docs/`.
