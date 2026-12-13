@@ -3745,6 +3745,165 @@
     "file": "skills/product-system/references/07-starter.md",
     "heading": "5. Pitfalls"
    }
+  },
+  {
+   "id": "L201",
+   "broke": "Under 640px a DataTable's list ignored a column's own cell drawing, so a percent sign dropped (1.9 for 1.9%), decimals changed (1.8 for 1.80) and a link cell became plain text. A column with a render function now reads as it does at desktop width: the same formatted words, the same link on a row that opens nothing, and the same words on a row that is itself a link, which can hold no second link.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "DataTable",
+     "name": "Under 640px a column that draws its own cell keeps its formatting and, on a row that opens nothing, its link; on a row that opens, the same words"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L202",
+   "broke": "A ListRow could not point outside the product or carry a picture: an external link opened in the same tab with no word of it to a screen reader, and a thumbnail had to borrow the avatar and its initials. href with external opens a new tab with noopener noreferrer, adds \"opens in a new tab\" to the row's name and ends in an external-link icon, and thumbnail is a 40px cropped tile of its own.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "ListRow",
+     "name": "An external row opens in a new tab with noopener noreferrer, says so in its name, and ends in an external-link icon; an internal row does neither"
+    },
+    {
+     "kind": "check",
+     "component": "ListRow",
+     "name": "A thumbnail is a 40px cropped tile in the lead slot, with no words unless given, and an avatar wins over it"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L203",
+   "broke": "A ShareBar's key and marker could only read \"$\", so a chart in another currency could not say which dollar. It takes currency and currencyDisplay like the charts, for every part, the loss and the marker.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "ShareBar",
+     "name": "A ShareBar in another currency writes it the same on every part, the loss and the marker: A$ and US$ when asked"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L204",
+   "broke": "Event markers close together drew their labels over one another in the lane above a chart, or lost them altogether when the lane was full. The lanes the notes need are now counted from where they sit (up to three), each label takes the first lane it clears, and one that still cannot fit is cut with its whole words on hover and in the table.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "BarChart",
+     "name": "Events close together are spread over lanes and never draw over each other; one that still cannot fit is cut, whole on hover and in the table"
+    },
+    {
+     "kind": "check",
+     "component": "LineChart",
+     "name": "Events close together are spread over lanes and never draw over each other; one that still cannot fit is cut, whole on hover and in the table"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L205",
+   "broke": "A DataTable cost column read to the cent only when some row had cents, because fixed follows the rows, so a column of whole dollars read $50 and the page rendered text to force $50.00 and lost sorting. A column's decimals now sets its places (0 to 6) whatever the rows hold, the value stays a number and sorts as one, and it beats fixed.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "DataTable",
+     "name": "A column with decimals reads to that many places on every row and still sorts as a number; under 640px a missing number keeps its line, with the column's empty words or a dash"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L206",
+   "broke": "Under 640px a DataTable's list dropped the line for a missing number, so rows carried different lines and a figure's absence was invisible. A missing number, delta or progress now keeps its line, reading as the column's empty words or a dash; totals still leave it blank.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "DataTable",
+     "name": "A column with decimals reads to that many places on every row and still sorts as a number; under 640px a missing number keeps its line, with the column's empty words or a dash"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L207",
+   "broke": "A Board offered every column in a card's Move menu and took a drop anywhere, so a pipeline offered \"Move to Overdue\" and \"Move to Undated\" which the page then refused. canDrop(card, column) leaves a refusing column out of the menu and out of the drop targets (the card stays where it was), dims it with a not-allowed cursor while a card is dragged, and announces the reason when the card is over it and when it is let go.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "Board",
+     "name": "With canDrop, a refused column is left out of the card's Move menu, a drag over it shows it dimmed and not allowed and announces why, and letting go there leaves the card where it was"
+    },
+    {
+     "kind": "check",
+     "component": "Board",
+     "name": "Without canDrop every column takes every card, and a move within a column is never refused"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L208",
+   "broke": "A Board whose column order is not saved (a pipeline the server sorts) still offered Move up and Move down and reordered on a same-column drag, then snapped back when the page refused it. reorder: false removes both from the menu, ignores a drop in the card's own column with nothing announced, and shows no insertion line there; moving between columns is unchanged.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "Board",
+     "name": "With reorder false there is no Move up or Move down, a drop in the card's own column is ignored with nothing announced, no insertion line shows there, and moving between columns still works"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L209",
+   "broke": "A BarChart thinned its x-axis labels from the start, so at a narrow width the last category lost its label: an investor chart ending Oct-27 showed Sep-27 as its last. The axis now keeps its first and last labels and thins the ones between, never touching.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "BarChart",
+     "name": "The x axis keeps its first and last labels at any width and thins the ones between, never overlapping"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
   }
  ]
 }

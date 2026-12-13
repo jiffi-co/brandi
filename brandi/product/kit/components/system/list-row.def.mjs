@@ -35,6 +35,8 @@ const contrast = (a, b) => {
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
   return (hi + 0.05) / (lo + 0.05)
 }
+// A synthetic 80x80 tile, so a board needs no file.
+const THUMB = "data:image/svg+xml;utf8," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="#cbd5e1"/><circle cx="40" cy="34" r="14" fill="#64748b"/></svg>')
 const row = (scope, name) => scope.locator('[data-slot="list-row"]', { hasText: name })
 
 const anatomy = [
@@ -67,7 +69,9 @@ export default {
     { name: "title", type: "ReactNode", required: true, doc: "Names the record, in bold." },
     { name: "meta", type: "ReactNode", doc: "What it is, and what is next: \"Invoice 1042 · due Friday\"." },
     { name: "avatar", type: "string | { name: string; src?: string }", doc: "A person: their name, which draws their initials on a tint, or a name and a photo." },
-    { name: "icon", type: "IconName", doc: "An icon tile, for a record that is not a person. Ignored beside an avatar." },
+    { name: "thumbnail", type: "string | { src: string; alt?: string }", doc: "An image for the record (a page, a product, a preview): a 40px rounded tile that crops to fill. A string is its source, with no description, since the title beside it names the record. Ignored beside an avatar; leads an icon." },
+    { name: "icon", type: "IconName", doc: "An icon tile, for a record that is not a person. Ignored beside an avatar or a thumbnail." },
+    { name: "external", type: "boolean", default: "false", doc: "With href, a page outside the product: it opens in a new tab (target _blank, rel noopener noreferrer), the row's name gains opens in a new tab, and an external-link icon ends the row in place of the chevron." },
     { name: "badge", type: '{ label: string; tone?: "success" | "warning" | "danger" | "info" | "ai" | "highlight" | "neutral" } | ReactNode', doc: "One badge at the end of the row. Under 480px of list it moves under the text, whole." },
     { name: "badges", type: 'Array<{ label: string; tone?: "success" | "warning" | "danger" | "info" | "ai" | "highlight" | "neutral" }>', doc: "Badges on a line of their own under the meta line, as a table's phone list shows them." },
     { name: "trailing", type: "ReactNode", doc: "A value at the end, such as an amount, in tabular figures." },
@@ -110,7 +114,7 @@ export default {
       "Focus on the open row draws in text-strong rather than the focus colour. The fixture's dark focus colour held 2.8:1 on the dark selected tint, under the 3:1 a focus ring needs; text-strong holds it in both themes.",
     ],
   },
-  frame: { width: 960, height: 1500 },
+  frame: { width: 960, height: 1900 },
   state: { approved: "" },
   logic: `withAction: [
   {
@@ -160,8 +164,54 @@ approvedLine: self.state.approved ? "Approved " + self.state.approved + "." : "N
 <p data-slot="example-status" class="type-meta text-text-muted">{{approvedLine}}</p>`,
       vals: {},
     },
+    {
+      id: "external",
+      title: "Pages that open in a new tab, with a thumbnail",
+      layout: "block",
+      markup: `<div class="max-w-xl"><x-import component-from-global-scope="NS.List" items="{{pages}}"></x-import></div>`,
+      vals: {
+        pages: [
+          { id: "p1", thumbnail: THUMB, title: "[Spring campaign] landing page", meta: "[example.com/spring]", href: "https://example.com/spring", external: true },
+          { id: "p2", thumbnail: { src: THUMB, alt: "[Pricing page preview]" }, title: "[Pricing] page", meta: "[example.com/pricing]", href: "https://example.com/pricing", external: true, chevron: true },
+          { id: "p3", thumbnail: THUMB, title: "[Reports] in the product", meta: "Opens here", href: "#reports", chevron: true },
+          { id: "p4", avatar: "[Priya Nair]", thumbnail: THUMB, icon: "Bell", title: "[Priya Nair]", meta: "A person wins over an image", href: "#priya" },
+        ],
+      },
+    },
   ],
   checks: [
+    {
+      name: "An external row opens in a new tab with noopener noreferrer, says so in its name, and ends in an external-link icon; an internal row does neither",
+      example: "external",
+      async run({ scope, expect }) {
+        const spring = scope.getByRole("link", { name: /Spring campaign.* landing page.*opens in a new tab/ })
+        expect.equal(await spring.count(), 1, "named with opens in a new tab")
+        expect.equal(await spring.getAttribute("target"), "_blank", "a new tab")
+        expect.equal(await spring.getAttribute("rel"), "noopener noreferrer", "and safely")
+        const rowOf = (name) => scope.locator('[data-slot="list-row"]', { hasText: name })
+        expect.equal(await rowOf("landing page").locator('[data-slot="icon"]').count(), 1, "an external-link icon ends the row")
+        expect.equal(await rowOf("Pricing").locator('[data-slot="icon"]').count(), 1, "in place of a chevron asked for as well")
+        const inner = scope.getByRole("link", { name: /Reports.*in the product/ })
+        expect.equal(await inner.getAttribute("target"), null, "an internal row opens here")
+        expect(!/new tab/.test((await inner.getAttribute("aria-labelledby")) ? await inner.evaluate((el) => document.getElementById(el.getAttribute("aria-labelledby")).textContent) : ""), "and does not say it opens a new tab")
+      },
+    },
+    {
+      name: "A thumbnail is a 40px cropped tile in the lead slot, with no words unless given, and an avatar wins over it",
+      example: "external",
+      async run({ scope, expect }) {
+        const tiles = scope.locator('[data-slot="list-row-thumbnail"]')
+        expect.equal(await tiles.count(), 3, "three rows draw a thumbnail, not the person's")
+        const box = await tiles.first().boundingBox()
+        expect.equal(`${Math.round(box.width)}x${Math.round(box.height)}`, "40x40", "a 40px tile")
+        expect.equal(await tiles.first().evaluate((el) => getComputedStyle(el).objectFit), "cover", "cropped to fill")
+        expect.equal(await tiles.first().getAttribute("alt"), "", "no words of its own: the title names the record")
+        expect.equal(await tiles.nth(1).getAttribute("alt"), "[Pricing page preview]", "words when given")
+        const person = scope.locator('[data-slot="list-row"]', { hasText: "A person wins" })
+        expect.equal(await person.locator('[data-slot="list-row-thumbnail"]').count(), 0, "an avatar wins over a thumbnail")
+        expect.equal(await person.locator('[data-slot="avatar"]').count(), 1, "and the avatar is drawn")
+      },
+    },
     {
       name: "A row that opens is one link across the whole row, named by its title, and Enter opens it",
       example: "anatomy",

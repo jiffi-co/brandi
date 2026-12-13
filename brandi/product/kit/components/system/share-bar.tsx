@@ -6,7 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { formatNumber, type NumberStyle } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
-import { chart, halo, paintFill, useArrived, useChartText, type ChartState, type ChartPaint, type ChartSlot } from "./chart"
+import { chart, halo, paintFill, useArrived, useChartText, type ChartState, type ChartPaint, type ChartSlot, type MoneyOptions } from "./chart"
 
 export interface ShareBarPart {
   label: string
@@ -30,6 +30,10 @@ export interface ShareBarProps extends Omit<React.ComponentPropsWithoutRef<"div"
   data: ShareBarPart[]
   /** The number style for each part's value in the legend. Exact. */
   format?: NumberStyle
+  /** An ISO currency code for the legend's money, when it is not the product's own. */
+  currency?: MoneyOptions["currency"]
+  /** How the currency is written in the legend: `regional` gives A$ and US$. The product's own by default. */
+  currencyDisplay?: MoneyOptions["currencyDisplay"]
   /** A line across the bar at a value on the same scale as the parts, with a legend entry. */
   marker?: ShareBarMarker
   /** What the whole is: the legend's accessible name. Inside a ChartFigure, the figure's heading. */
@@ -65,9 +69,10 @@ function shares(values: number[]): number[] {
 
 /** Shares of a whole as one segmented bar, with a legend that prints every share. It replaces pie and donut charts. */
 export const ShareBar = React.forwardRef<HTMLDivElement, ShareBarProps>(function ShareBar(
-  { data, marker, format = "number", title, summary, state = "ready", empty, error, onRetry, className, ...rest },
+  { data, marker, currency, currencyDisplay, format = "number", title, summary, state = "ready", empty, error, onRetry, className, ...rest },
   ref
 ) {
+  const money = React.useMemo<MoneyOptions>(() => ({ currency, currencyDisplay }), [currency, currencyDisplay])
   const text = useChartText(title, summary)
   const id = React.useId().replace(/[^A-Za-z0-9_-]/g, "")
   const parts = React.useMemo(() => {
@@ -191,7 +196,7 @@ export const ShareBar = React.forwardRef<HTMLDivElement, ShareBarProps>(function
                     </span>
                     <span className="sr-only">, </span>
                     <span data-slot="share-bar-value" className="type-meta tabular-nums text-text-muted">
-                      {formatNumber(s.value, format)}
+                      {formatNumber(s.value, format, money)}
                     </span>
                   </span>
                 )}
@@ -211,7 +216,7 @@ export const ShareBar = React.forwardRef<HTMLDivElement, ShareBarProps>(function
                     Loss
                   </span>
                   <span data-slot="share-bar-value" className="type-meta tabular-nums text-text-muted">
-                    {formatNumber(-l.size, format)}
+                    {formatNumber(-l.size, format, money)}
                   </span>
                 </span>
               </li>
@@ -226,7 +231,7 @@ export const ShareBar = React.forwardRef<HTMLDivElement, ShareBarProps>(function
                 </span>
                 <span className="sr-only">: line at </span>
                 <span data-slot="share-bar-value" className="type-meta tabular-nums text-text-muted whitespace-nowrap">
-                  {formatNumber(markValue, format)}
+                  {formatNumber(markValue, format, money)}
                 </span>
               </li>
             ) : null}

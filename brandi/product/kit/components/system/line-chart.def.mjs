@@ -68,7 +68,7 @@ export default {
       "In forced colours the lines keep their series colours, while text, gridlines and the zero line take the system's colours. The comparison takes the system's text colour, still dashed, so it stands clear of the gridlines.",
     ],
   },
-  frame: { width: 960, height: 4200 },
+  frame: { width: 960, height: 5000 },
   logic: "retry: () => {}",
   examples: [
     {
@@ -107,6 +107,14 @@ export default {
       layout: "block",
       markup: `<x-import component-from-global-scope="NS.LineChart" data="{{usdWeeks}}" format="currency" currency="USD" currency-display="regional" label-heading="Week" title="Costs in US dollars"></x-import>`,
       vals: { usdWeeks: weeks.map((label, i) => ({ label, value: [3100, 3300, 3250, 3600, 3900, 3800, 4200, 4500, 4400, 4900, 5200, 5600][i] })) },
+    },
+    {
+      id: "crowded",
+      title: "Five events on twelve weeks, at 720px and at 390px",
+      layout: "block",
+      markup: `<div style="width: 720px;"><x-import component-from-global-scope="NS.LineChart" data="{{noteWeeks}}" label-heading="Week" markers="{{crowdedMarkers}}" title="Events, wide" data-crowded=""></x-import></div>
+<div style="width: 390px; margin-top: 24px;"><x-import component-from-global-scope="NS.LineChart" data="{{noteWeeks}}" label-heading="Week" markers="{{crowdedMarkers}}" title="Events, narrow" data-crowded=""></x-import></div>`,
+      vals: { crowdedMarkers: [{ at: "W2", label: "Price rise announced" }, { at: "W3", label: "New competitor opens" }, { at: "W4", label: "Supplier strike" }, { at: "W5", label: "Stock shortage" }, { at: "W6", label: "Campaign launch" }] },
     },
     {
       id: "compare",
@@ -240,6 +248,32 @@ export default {
         const rows = await c.table(chart)
         expect.equal(rows[0].join("|"), "Week|Bookings per week, with notes|Note", "the table has a Note column")
         expect.equal(rows.slice(1).map((r) => r[2]).join("|"), "|Launch||Outage|Outage|Outage|||Provisional||Price rise|", "and names each row's notes")
+      },
+    },
+    {
+      name: "Events close together are spread over lanes and never draw over each other; one that still cannot fit is cut, whole on hover and in the table",
+      example: "crowded",
+      async run({ scope, expect }) {
+        for (const chart of await scope.locator('[data-slot="line-chart"][data-crowded]').all()) {
+          const box = await chart.boundingBox()
+          const marks = await chart.locator('[data-slot="chart-event"]').evaluateAll((els) =>
+            els.map((g) => {
+              const t = g.querySelector('[data-slot="chart-note-label"]')
+              const r = t ? t.getBoundingClientRect() : null
+              return { label: g.getAttribute("data-label"), shown: t ? t.textContent.replace(t.querySelector("title")?.textContent ?? "", "").trim() : "", title: (t ?? g).querySelector("title")?.textContent ?? "", box: r && { x: r.x, r: r.right, y: r.y, b: r.bottom } }
+            })
+          )
+          expect.equal(marks.length, 5, "every event is drawn")
+          const drawn = marks.filter((m) => m.box)
+          for (const m of drawn) expect(m.box.x >= box.x - 1 && m.box.r <= box.x + box.width + 1, `${m.label} stays inside the chart`)
+          for (let i = 0; i < drawn.length; i++) for (let j = i + 1; j < drawn.length; j++) {
+            const a = drawn[i].box, b = drawn[j].box
+            expect(!(a.x < b.r && b.x < a.r && a.y < b.b && b.y < a.b), `${drawn[i].label} and ${drawn[j].label} do not draw over each other`)
+          }
+          for (const m of marks) expect(m.shown === m.label || m.title === m.label, `${m.label}: whole on the chart, or whole on hover (${m.shown} | ${m.title})`)
+          const rows = await c.table(chart)
+          expect.equal(rows.slice(1).map((r) => r[2]).filter(Boolean).join("|"), "Price rise announced|New competitor opens|Supplier strike|Stock shortage|Campaign launch", "and every label is whole in the table")
+        }
       },
     },
     {

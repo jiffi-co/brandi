@@ -256,9 +256,26 @@ export function tickLabels(ticks: number[], style: NumberStyle, exact: NumberSty
   return new Set(labels).size === labels.length ? labels : ticks.map((t) => formatNumber(t, exact, money))
 }
 
-/** Every nth label, so neighbours keep 8px apart. `fromEnd` keeps the last one, for time running left to right. */
-export function thinLabels(centres: number[], widths: number[], fromEnd = false): number[] {
+/**
+ * Every nth label, so neighbours keep 8px apart. `fromEnd` keeps the last one, for time running left to right. `"both"` keeps the first and
+ * the last and thins the ones between: a category axis is read from its first label to its last, and losing either leaves the reader to count.
+ */
+export function thinLabels(centres: number[], widths: number[], fromEnd: boolean | "both" = false): number[] {
   const n = centres.length
+  if (fromEnd === "both") {
+    const clear = (a: number, b: number) => centres[b] - centres[a] >= (widths[a] + widths[b]) / 2 + 8
+    for (let k = 1; k <= n; k++) {
+      const shown: number[] = []
+      for (let i = 0; i < n - 1; i += k) shown.push(i)
+      // The last label is kept, so any label before it that it would touch gives way to it.
+      while (shown.length && n - 1 > shown[shown.length - 1] && !clear(shown[shown.length - 1], n - 1) && shown[shown.length - 1] !== 0) shown.pop()
+      if (n > 1) shown.push(n - 1)
+      let fits = true
+      for (let j = 1; j < shown.length && fits; j++) fits = clear(shown[j - 1], shown[j])
+      if (fits) return shown
+    }
+    return n ? [n - 1] : []
+  }
   for (let k = 1; k <= n; k++) {
     const shown: number[] = []
     for (let i = 0; i < n; i++) if ((fromEnd ? n - 1 - i : i) % k === 0) shown.push(i)
@@ -691,6 +708,8 @@ export interface PlacedBand {
   x1: number
   label: string
   text: string
+  /** The whole words, when the label on the chart was cut to fit: shown on hover. */
+  full?: string
   tx: number
   lane: number
 }
@@ -698,6 +717,7 @@ export interface PlacedMarker {
   x: number
   label: string
   text: string
+  full?: string
   tx: number
   lane: number
   /** Where the marked value sits, when the marker has one. */
@@ -729,7 +749,8 @@ function Notes({ bands, markers, top, plotTop, plotBottom, layer }: { bands: Pla
             <line key={k} x1={x} x2={x} y1={laneY(b.lane)} y2={plotBottom} strokeWidth="1.5" strokeDasharray="3 3" className="stroke-line-strong forced-colors:stroke-[CanvasText]" />
           ))}
           {b.text ? (
-            <text data-slot="chart-note-label" x={b.tx} y={laneY(b.lane)} dy="0.32em" className={labelText}>
+            <text data-slot="chart-note-label" data-clipped={b.full && b.full !== b.text ? "" : undefined} x={b.tx} y={laneY(b.lane)} dy="0.32em" className={labelText}>
+              {b.full && b.full !== b.text ? <title>{b.full}</title> : null}
               {b.text}
             </text>
           ) : null}
@@ -741,10 +762,13 @@ function Notes({ bands, markers, top, plotTop, plotBottom, layer }: { bands: Pla
           <path d={`M${m.x},${laneY(m.lane) - 4.5}l4.5,4.5l-4.5,4.5l-4.5,-4.5z`} className="fill-text-strong forced-colors:fill-[CanvasText]" />
           {m.cy !== null ? <circle data-slot="chart-event-point" cx={m.x} cy={m.cy} r="4.5" strokeWidth="4" paintOrder="stroke" className={cn("fill-text-strong forced-colors:fill-[CanvasText]", halo)} /> : null}
           {m.text ? (
-            <text data-slot="chart-note-label" x={m.tx} y={laneY(m.lane)} dy="0.32em" className={cn(labelText, "font-medium")}>
+            <text data-slot="chart-note-label" data-clipped={m.full && m.full !== m.text ? "" : undefined} x={m.tx} y={laneY(m.lane)} dy="0.32em" className={cn(labelText, "font-medium")}>
+              {m.full && m.full !== m.text ? <title>{m.full}</title> : null}
               {m.text}
             </text>
           ) : null}
+          {/* Where no words fit at all, the marker still says what it is on hover. */}
+          {!m.text ? <title>{m.full ?? m.label}</title> : null}
         </g>
       ))}
     </g>
@@ -781,11 +805,26 @@ export function resolveNotes(categories: string[], bands?: ChartBand[], markers?
   return { bands: outBands, markers: outMarkers, any: outBands.length + outMarkers.length > 0, words }
 }
 
-/** The lanes above the plot the notes need, by how much label there is: one, or two when the labels would not sit side by side. */
-export function noteLaneCount(labels: string[], measure: (text: string) => number, room: number) {
-  if (!labels.length) return 0
-  const used = labels.reduce((a, l) => a + measure(l) + 10, 0)
-  return used > room ? 2 : 1
+/** The most lanes the notes take above the plot. A label that still cannot fit is cut, with its full words on hover and in the table. */
+export const noteLanes = 3
+
+/**
+ * The lanes above the plot the notes need: the labels laid out in the order they sit along the axis, each in the first lane it clears the
+ * one before in, a new lane when none does, up to noteLanes. The positions are the chart's own, worked out before its gutter is known,
+ * so they are close, not exact: the final placement runs again on the real ones.
+ */
+export function noteLaneCount(items: Array<{ x0: number; label: string }>, measure: (text: string) => number, left: number, right: number) {
+  if (!items.length) return 0
+  const ends: number[] = []
+  for (const it of [...items].sort((a, b) => a.x0 - b.x0)) {
+    const w = measure(it.label)
+    const start = Math.min(Math.max(left, it.x0), Math.max(left, right - w))
+    const lane = ends.findIndex((e) => start >= e + 6)
+    if (lane >= 0) ends[lane] = start + w
+    else if (ends.length < noteLanes) ends.push(start + w)
+    else ends[ends.indexOf(Math.min(...ends))] = Math.max(start, Math.min(...ends) + 6) + w
+  }
+  return ends.length
 }
 
 /**
@@ -795,7 +834,7 @@ export function noteLaneCount(labels: string[], measure: (text: string) => numbe
 export function placeNotes(items: Array<{ x0: number; x1: number; label: string }>, measure: (text: string) => number, left: number, right: number, lanes: number) {
   const ends: number[] = Array.from({ length: Math.max(1, lanes) }, () => left - 6)
   const order = items.map((it, k) => ({ it, k })).sort((a, b) => a.it.x0 - b.it.x0)
-  const out: Array<{ k: number; x: number; lane: number; text: string; anchor: "start" | "end" }> = []
+  const out: Array<{ k: number; x: number; lane: number; text: string; full: string; clipped: boolean; anchor: "start" | "end" }> = []
   for (const { it, k } of order) {
     const w = measure(it.label)
     // A label that would run past the right edge ends there instead, so it stays in the chart.
@@ -811,7 +850,7 @@ export function placeNotes(items: Array<{ x0: number; x1: number; label: string 
     }
     const at = Math.max(start, ends[lane] + 6)
     ends[lane] = at + (text ? measure(text) : 0)
-    out.push({ k, x: at, lane, text, anchor: "start" })
+    out.push({ k, x: at, lane, text, full: it.label, clipped: text !== it.label, anchor: "start" })
   }
   return out.sort((a, b) => a.k - b.k)
 }

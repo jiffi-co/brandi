@@ -29,7 +29,9 @@ export interface ListRowProps extends Omit<React.HTMLAttributes<HTMLElement>, "t
   meta?: React.ReactNode
   /** A person: their name (initials on a tint), or a name and a photo. */
   avatar?: string | { name: string; src?: string }
-  /** An icon tile, for a record that is not a person. Ignored beside an avatar. */
+  /** An image for the record (a page, a product, a preview): a 40px rounded tile that crops to fill. A string is its source, with no description, since the title beside it names the record. Ignored beside an avatar; leads an icon. */
+  thumbnail?: string | { src: string; alt?: string }
+  /** An icon tile, for a record that is not a person. Ignored beside an avatar or a thumbnail. */
   icon?: IconName
   /** One badge at the end of the row. It moves under the text on a narrow list, whole. */
   badge?: ListRowBadge | React.ReactNode
@@ -45,6 +47,8 @@ export interface ListRowProps extends Omit<React.HTMLAttributes<HTMLElement>, "t
   unread?: boolean
   /** Opens a record: the whole row is the link. */
   href?: string
+  /** With `href`, a page outside the product: it opens in a new tab (target _blank, rel noopener noreferrer), the row's name gains "opens in a new tab", and an external-link icon ends the row in place of the chevron. */
+  external?: boolean
   /** Opens a record or acts: the whole row is the button. */
   onClick?: () => void
   /** A control before the lead, such as a selection checkbox. Pressing it never opens the row. */
@@ -70,6 +74,7 @@ export const ListRow = React.forwardRef<HTMLElement, ListRowProps>(function List
     title,
     meta,
     avatar,
+    thumbnail,
     icon,
     badge,
     badges,
@@ -78,6 +83,7 @@ export const ListRow = React.forwardRef<HTMLElement, ListRowProps>(function List
     selected = false,
     unread = false,
     href,
+    external = false,
     onClick,
     leading,
     action,
@@ -120,9 +126,16 @@ export const ListRow = React.forwardRef<HTMLElement, ListRowProps>(function List
   const fit = interactive ? "truncate @max-[479px]:whitespace-normal @max-[479px]:wrap-anywhere [[data-reading]_&]:whitespace-normal [[data-reading]_&]:wrap-anywhere" : "wrap-anywhere"
 
   // When the row wraps, the lead stays beside the title rather than floating in the middle of the text.
+  const pic = typeof thumbnail === "string" ? { src: thumbnail, alt: "" } : thumbnail && typeof thumbnail === "object" && typeof thumbnail.src === "string" ? { src: thumbnail.src, alt: thumbnail.alt ?? "" } : null
+  const newTab = Boolean(href && external)
   const lead = person ? (
     <ItemMedia data-slot="list-row-lead" className="@max-[479px]:self-start">
       <Avatar name={person.name} src={person.src} size={hasMeta ? 40 : 32} />
+    </ItemMedia>
+  ) : pic ? (
+    <ItemMedia data-slot="list-row-lead" className="@max-[479px]:self-start">
+      {/* A tile of the image, cropped to fill: the title beside it names the record, so it has no words of its own unless given. */}
+      <img data-slot="list-row-thumbnail" src={pic.src} alt={pic.alt} className="size-10 rounded-sm bg-surface-sunken object-cover" />
     </ItemMedia>
   ) : icon ? (
     <ItemMedia data-slot="list-row-lead" className="@max-[479px]:self-start">
@@ -173,6 +186,7 @@ export const ListRow = React.forwardRef<HTMLElement, ListRowProps>(function List
             <span ref={setTitleEl} id={titleId} data-slot="list-row-title" className={cn("min-w-0 type-heading-sm text-text-strong", fit)}>
               {title}
               {unread ? <span className="sr-only"> (unread)</span> : null}
+              {newTab ? <span className="sr-only"> (opens in a new tab)</span> : null}
             </span>
             {unread ? <span aria-hidden="true" data-slot="list-row-unread" className="size-2 shrink-0 rounded-full bg-highlight" /> : null}
           </span>
@@ -193,7 +207,7 @@ export const ListRow = React.forwardRef<HTMLElement, ListRowProps>(function List
         </ItemContent>
         {side}
       </div>
-      {chevron ? <Icon name="ChevronRight" className="shrink-0 text-text-subtle" /> : null}
+      {newTab ? <Icon name="ExternalLink" className="shrink-0 text-text-subtle" /> : chevron ? <Icon name="ChevronRight" className="shrink-0 text-text-subtle" /> : null}
     </div>
   )
 
@@ -254,7 +268,7 @@ export const ListRow = React.forwardRef<HTMLElement, ListRowProps>(function List
         {interactive ? (
           <Tooltip content={cutWords} className="absolute inset-0 z-[1] flex rounded-[inherit]">
             {href ? (
-              <Link href={href} onClick={onClick ? () => onClick() : undefined} {...actionProps} />
+              <Link href={href} onClick={onClick ? () => onClick() : undefined} {...(newTab ? { target: "_blank", rel: "noopener noreferrer" } : {})} {...actionProps} />
             ) : (
               <button type="button" onClick={() => onClick?.()} {...actionProps} />
             )}
