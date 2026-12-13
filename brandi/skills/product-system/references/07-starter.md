@@ -594,6 +594,13 @@ Each is a rule, then the cause that taught it. All of them come from the last bu
 - **Mark an outage or an event on the chart, by label.** `bands` shade a stretch and `markers` mark a point of a LineChart or
   BarChart, each by the data's own labels and each written on the chart, in the hidden table's Note column and in the point's
   announcement. The shading is not what says it: a dashed edge and the words stay in forced colours.
+- **A column's own drawing reads the same on a phone.** Under 640px a DataTable column with `render` shows the same formatted words as
+  at desktop width, and the same link on a row that opens nothing; a row that is itself a link holds no second link, so it shows the words.
+- **Point a ListRow outside with `external`.** It opens a new tab (noopener noreferrer), says so in the row's name and ends in an
+  external-link icon; `thumbnail` is its own 40px tile, so a row need not borrow the avatar.
+- **Give a ShareBar `currency` and `currencyDisplay`** as the charts have, so its key reads A$ or US$.
+- **Close event markers share lanes, and the rest are cut whole on hover.** Notes take up to three lanes above the plot; a label that
+  still cannot fit is cut with its full words in a tooltip and in the table, never drawn over another.
 - **Wrap a DataTable's heads instead of cutting them.** `wrapHeaders` (or any column with a `maxWidth`) lets a head take the lines its
   words need, aligned as the column is, so eight narrow money columns fit without scrolling sideways.
 - **Show a Progress marker's label with `showTarget`**, not as text beside the bar: it sits under the marker and stays inside the bar.

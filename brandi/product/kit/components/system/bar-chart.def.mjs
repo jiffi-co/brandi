@@ -75,7 +75,7 @@ export default {
       "In forced colours the bars keep their series colours, while text, gridlines and the zero line take the system's colours.",
     ],
   },
-  frame: { width: 960, height: 5900 },
+  frame: { width: 960, height: 6700 },
   // The arrival example steps through error, ready, error, so a check can prove which errors interrupt.
   state: { phase: 0, chosen: "nothing yet" },
   logic: 'chosenLine: "Chosen: " + self.state.chosen, choose: (b) => self.setState({ chosen: b.label + " / " + (b.series ?? "any") + " / " + b.value + " / " + Object.keys(b.values).join(",") }), retry: () => {}, nextPhase: () => self.setState({ phase: self.state.phase + 1 }), livePhase: ["error", "ready", "error"][Math.min(self.state.phase, 2)]',
@@ -194,6 +194,14 @@ export default {
       },
     },
     {
+      id: "crowded",
+      title: "Five events on six months, at 720px and at 390px",
+      layout: "block",
+      markup: `<div style="width: 720px;"><x-import component-from-global-scope="NS.BarChart" data="{{noteData}}" format="currency" label-heading="Month" markers="{{crowdedMarkers}}" title="Events, wide" data-crowded=""></x-import></div>
+<div style="width: 390px; margin-top: 24px;"><x-import component-from-global-scope="NS.BarChart" data="{{noteData}}" format="currency" label-heading="Month" markers="{{crowdedMarkers}}" title="Events, narrow" data-crowded=""></x-import></div>`,
+      vals: { crowdedMarkers: [{ at: "Jan", label: "Price rise announced" }, { at: "Feb", label: "New competitor opens" }, { at: "Mar", label: "Supplier strike" }, { at: "Apr", label: "Stock shortage" }, { at: "May", label: "Campaign launch" }] },
+    },
+    {
       id: "combo",
       title: "Bars with a line over them, the line on a second axis",
       layout: "block",
@@ -296,6 +304,32 @@ export default {
         const rows = await c.table(chart)
         expect.equal(rows[0].join("|"), "Month|Revenue by month, with notes|Note", "the table has a Note column")
         expect.equal(rows.slice(1).map((r) => r[2]).join("|"), "Launch||Outage|Outage||Price rise", "and names the bands and markers on their rows")
+      },
+    },
+    {
+      name: "Events close together are spread over lanes and never draw over each other; one that still cannot fit is cut, whole on hover and in the table",
+      example: "crowded",
+      async run({ scope, expect }) {
+        for (const chart of await scope.locator('[data-slot="bar-chart"][data-crowded]').all()) {
+          const box = await chart.boundingBox()
+          const marks = await chart.locator('[data-slot="chart-event"]').evaluateAll((els) =>
+            els.map((g) => {
+              const t = g.querySelector('[data-slot="chart-note-label"]')
+              const r = t ? t.getBoundingClientRect() : null
+              return { label: g.getAttribute("data-label"), shown: t ? t.textContent.replace(t.querySelector("title")?.textContent ?? "", "").trim() : "", title: (t ?? g).querySelector("title")?.textContent ?? "", box: r && { x: r.x, r: r.right, y: r.y, b: r.bottom } }
+            })
+          )
+          expect.equal(marks.length, 5, "every event is drawn")
+          const drawn = marks.filter((m) => m.box)
+          for (const m of drawn) expect(m.box.x >= box.x - 1 && m.box.r <= box.x + box.width + 1, `${m.label} stays inside the chart`)
+          for (let i = 0; i < drawn.length; i++) for (let j = i + 1; j < drawn.length; j++) {
+            const a = drawn[i].box, b = drawn[j].box
+            expect(!(a.x < b.r && b.x < a.r && a.y < b.b && b.y < a.b), `${drawn[i].label} and ${drawn[j].label} do not draw over each other`)
+          }
+          for (const m of marks) expect(m.shown === m.label || m.title === m.label, `${m.label}: whole on the chart, or whole on hover (${m.shown} | ${m.title})`)
+          const rows = await c.table(chart)
+          expect.equal(rows.slice(1).map((r) => r[2]).filter(Boolean).join("|"), "Price rise announced|New competitor opens|Supplier strike|Stock shortage|Campaign launch", "and every label is whole in the table")
+        }
       },
     },
     {

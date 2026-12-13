@@ -239,7 +239,7 @@ export default {
       "Up and Down between a list and its detail is still left to the page, as the reference left it.",
     ],
   },
-  frame: { width: 960, height: 7600 },
+  frame: { width: 960, height: 8300 },
   state: { opened: "", reminded: "", retried: 0, expanded: "" },
   logic: `openedLine: self.state.opened ? "Opened " + self.state.opened + "." : "No invoice open.",
 openInvoice: (row) => self.setState({ opened: (row.client && row.client.title) || String(row.id) }),
@@ -277,6 +277,11 @@ twoActionColumns: ${JSON.stringify(invoiceColumns.filter((c) => c.key !== "actio
   { key: "view", label: "View", phone: "action", render: (row) => window.React.createElement(NS.Button, { size: "sm", variant: "ghost", "aria-label": "View " + row.client.title }, "View") },
   { key: "actions", label: "Actions", type: "actions", items: ${JSON.stringify(MENU)} },
 ]),
+rateColumns: [
+  { key: "name", label: "Campaign", type: "strong" },
+  { key: "rate", label: "Rate", render: (row) => row.rate.toFixed(2) + "%" },
+  { key: "link", label: "Report", render: (row) => window.React.createElement(NS.TextLink, { href: "#report-" + row.id }, "Report " + row.id) },
+],
 personHref: (row) => "#person-" + row.id,
 shiftHref: (row) => "#" + row.id,
 retry: () => self.setState({ retried: self.state.retried + 1 }),
@@ -332,6 +337,15 @@ retriedLine: self.state.retried ? "Tried again " + self.state.retried + (self.st
       width: 390,
       markup: `<x-import component-from-global-scope="NS.DataTable" caption="Invoices on a phone" columns="{{invoiceColumns}}" rows="{{invoices}}" selectable="{{yes}}" on-row-click="{{openInvoice}}"></x-import>
 <p data-slot="example-status" class="type-meta text-text-muted">{{openedLine}}</p>`,
+    },
+    {
+      id: "phone-render",
+      title: "At 390px a column that draws its own cell reads as it does wide: the same figure, and the same link",
+      layout: "block",
+      width: 390,
+      markup: `<x-import component-from-global-scope="NS.DataTable" caption="Campaign rates" columns="{{rateColumns}}" rows="{{rates}}"></x-import>
+<div style="margin-top: 24px;"><x-import component-from-global-scope="NS.DataTable" caption="Campaign rates, rows that open" columns="{{rateColumns}}" rows="{{rates}}" on-row-click="{{openInvoice}}"></x-import></div>`,
+      vals: { rates: [{ id: "a1", name: "[Spring]", rate: 1.8 }, { id: "a2", name: "[Autumn]", rate: 1.9 }] },
     },
     {
       id: "phone-action",
@@ -709,6 +723,23 @@ retriedLine: self.state.retried ? "Tried again " + self.state.retried + (self.st
         const table = await wrapped.locator("table").boundingBox()
         expect(table.width <= box.width + 1, "eight narrow money columns fit without scrolling sideways")
         expect.equal(await plain.locator('thead [data-slot="data-table-head"]').first().evaluate((el) => getComputedStyle(el).whiteSpace), "nowrap", "without it a head is one line")
+      },
+    },
+    {
+      name: "Under 640px a column that draws its own cell keeps its formatting and, on a row that opens nothing, its link; on a row that opens, the same words",
+      example: "phone-render",
+      async run({ scope, expect }) {
+        const [plain, opens] = await scope.locator('[data-slot="data-table-list"]').all()
+        const meta = (root, id) => root.locator(`[data-key="${id}"] [data-slot="list-row-meta"]`).evaluate((el) => el.textContent.replace(/\s+/g, " ").trim())
+        expect.equal(await meta(plain, "a1"), "1.80% · Report a1", "1.80%, not 1.8, and the link's words")
+        expect.equal(await meta(plain, "a2"), "1.90% · Report a2", "1.90%, not 1.9, with its percent sign")
+        const link = plain.locator('[data-key="a1"] a[href="#report-a1"]')
+        expect.equal(await link.count(), 1, "the link is a link")
+        expect.equal(await link.evaluate((el) => el.closest("[inert]") === null), true, "and pressable, outside any inert part of the row")
+        expect.equal(await meta(opens, "a1"), "1.80% · Report a1", "on a row that opens, the same words")
+        expect.equal(await opens.locator('[data-key="a1"] [data-slot="list-row-meta"] a').count(), 0, "with no link inside a link")
+        const wide = scope.locator('[data-slot="data-table-wide"]').first()
+        expect.equal((await wide.locator('tbody tr[data-key="a1"] td').nth(1).textContent()).trim(), "1.80%", "as the wide table writes it")
       },
     },
     {

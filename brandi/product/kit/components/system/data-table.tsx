@@ -25,6 +25,19 @@ import { Tag, type TagColor } from "./tag"
 import { Toolbar } from "./toolbar"
 import { Menu, type MenuEntry } from "./menu"
 
+/** The words a drawn cell reads as, for a row that is itself a link or button and so cannot hold another link: the same formatted text, minus the markup. */
+function plainText(node: React.ReactNode): string {
+  if (node === null || node === undefined || typeof node === "boolean") return ""
+  if (typeof node === "string" || typeof node === "number") return String(node)
+  if (Array.isArray(node)) return node.map(plainText).join("")
+  if (React.isValidElement(node)) {
+    const props = node.props as { children?: React.ReactNode; className?: string }
+    // Words kept for screen readers alone are not part of what is read on the line.
+    return /(^|\s)sr-only(\s|$)/.test(props.className ?? "") ? "" : plainText(props.children)
+  }
+  return ""
+}
+
 /** A row is plain data, as an API returns it. */
 export type DataTableRow = Record<string, unknown>
 
@@ -952,12 +965,26 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
               // The naming column is the row's title; a stack's second line under it leads the meta line instead.
               const naming = row[nameKey]
               const namingSub = nameCol && typeOf(nameCol) === "stack" && isObject(naming) ? wordsOf(naming.sub) : ""
-              const words = phone.meta
-                .map((col) => {
+              // A column that draws its own cell (render) reads as that cell does at desktop width: the same formatted words, and on a row
+              // that opens nothing the same link too. A row that is itself a link holds no other link, so there it is the same words.
+              const opens = Boolean(rowHref?.(row) || onRowClick)
+              const words: React.ReactNode[] = phone.meta
+                .map((col): React.ReactNode => {
+                  if (col.render && cols.includes(col)) {
+                    let drawn: React.ReactNode = null
+                    try {
+                      drawn = col.render(row)
+                    } catch {
+                      drawn = null
+                    }
+                    const said = opens ? plainText(drawn) : drawn
+                    if (said === "" || said === null || said === undefined || said === false) return ""
+                    return col.phone === "labelled" ? <React.Fragment key={col.key}>{col.label} {said}</React.Fragment> : <React.Fragment key={col.key}>{said}</React.Fragment>
+                  }
                   const said = phoneWords(col, row)
                   return said && col.phone === "labelled" ? `${col.label} ${said}` : said
                 })
-                .filter(Boolean)
+                .filter((w) => w !== "" && w !== null && w !== undefined && w !== false)
               if (namingSub) words.unshift(namingSub)
               const badges = phone.badge.map((col) => badgeOf(row[col.key])).filter((b): b is ListRowBadge => b !== null)
               if (emphasisRowKey !== undefined && emphasisRowKey !== null && String(emphasisRowKey) === key) badges.unshift({ label: emphasisLabel, tone: "neutral" })
@@ -971,7 +998,7 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
                 <ListRow
                   data-key={key}
                   title={name}
-                  meta={words.length ? words.join(" · ") : undefined}
+                  meta={words.length ? words.map((w, i) => <React.Fragment key={i}>{i > 0 ? " · " : null}{w}</React.Fragment>) : undefined}
                   badges={badges.length ? badges : undefined}
                   leading={selectable ? rowBox(key, name) : undefined}
                   action={

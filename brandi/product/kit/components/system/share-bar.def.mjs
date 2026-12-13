@@ -32,6 +32,8 @@ export default {
   props: [
     { name: "marker", type: "ShareBarMarker", doc: "A line across the bar at a value on the parts' own scale (a target, a revenue line), with a legend entry that says what it is and its value, so it never rests on the line alone. The bar's scale grows to take it in; a value that is not a positive number is ignored. Without a marker or a loss the parts fill the bar by their shares." },
     { name: "data", type: "Array<{ label: string; value: number | null; color?: ChartSlot; loss?: boolean }>", doc: "The parts of one whole, in a fixed order, never by size. Zero and negative values are left out, unless the part says `loss`: then its size (the absolute value) is drawn hatched after the other parts on the same scale, and the legend says Loss and prints it negative. A loss is not part of the whole the shares add up to. null or missing is no data, and the legend says so. A seventh part and beyond fold into Other." },
+    { name: "currency", type: "string", doc: "An ISO currency code for the legend's money, when it is not the product's own." },
+    { name: "currencyDisplay", type: '"symbol" | "narrowSymbol" | "code" | "regional"', doc: "How the currency is written in the legend, and on a marker: regional gives A$ and US$. The product's own when unset." },
     { name: "format", type: "NumberStyle", default: '"number"', doc: "The style for each part's value in the legend, printed exact beside its share." },
     { name: "title", type: "string", doc: "What the whole is: the legend's accessible name. Inside a ChartFigure, the figure's heading does this." },
     { name: "summary", type: "string", doc: "The takeaway in one sentence: the legend's accessible description. Inside a ChartFigure, the figure's takeaway." },
@@ -64,7 +66,7 @@ export default {
       "Chart text fell under 4.5:1 in dark (round 4): the legend is measured in both themes.",
     ],
   },
-  frame: { width: 960, height: 1500 },
+  frame: { width: 960, height: 1800 },
   logic: "retry: () => {}",
   examples: [
     {
@@ -86,6 +88,12 @@ export default {
 <x-import component-from-global-scope="NS.ShareBar" data="{{costs}}" format="currency" marker="{{nothing}}" title="Costs, no usable marker"></x-import>
 </div>`,
       vals: { costs, refund, target: { value: 6000, label: "Target" }, revenue: { value: 8000, label: "Revenue" }, nothing: { value: 0, label: "Nothing" } },
+    },
+    {
+      id: "money",
+      title: "Which dollar in the key",
+      layout: "block",
+      markup: `<x-import component-from-global-scope="NS.ShareBar" data="{{costs}}" format="currency" currency="USD" currency-display="regional" marker="{{target}}" title="Costs in US dollars"></x-import>`,
     },
     {
       id: "folding",
@@ -144,6 +152,15 @@ export default {
         const bar = await scope.locator('svg:has([data-slot="chart-bar"])').boundingBox()
         const widths = await scope.locator('[data-slot="chart-bar"]').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width))
         widths.forEach((w, k) => expect(Math.abs(w / bar.width - shares[k] / 100) < 0.002, `part ${k + 1} is ${shares[k]}% of the bar`))
+      },
+    },
+    {
+      name: "A ShareBar in another currency writes it the same on every part, the loss and the marker: A$ and US$ when asked",
+      example: "money",
+      async run({ scope, expect }) {
+        const values = await scope.locator('[data-slot="share-bar-value"]').allTextContents()
+        expect(values.length >= 4 && values.every((t) => t.trim().startsWith("US$")), `every value reads US$ (${values.join(" ")})`)
+        expect.equal((await scope.locator('[data-slot="share-bar-marker-item"]').textContent()).trim(), `Target: line at ${c.formatNumber(6000, "currency", { currency: "USD", currencyDisplay: "regional" })}`, "and the marker")
       },
     },
     {

@@ -263,8 +263,8 @@ function layout(
   const bandPx = notes.bands.map((b) => ({ x0: gutter + band * b.i0, x1: gutter + band * (b.i1 + 1), label: b.label }))
   const markerPx = notes.markers.map((m) => ({ x: gutter + band * (m.i + 0.5), label: m.label, cy: m.value === null ? null : Math.max(top, Math.min(top + plotH, y(m.value))) }))
   const where = placeNotes([...bandPx.map((b) => ({ x0: b.x0 + 4, x1: b.x1, label: b.label })), ...markerPx.map((m) => ({ x0: m.x + 8, x1: m.x, label: m.label }))], measure, gutter, gutter + plotW, lanes)
-  const placedBands = bandPx.map((b, k) => ({ ...b, text: where[k].text, tx: where[k].x, lane: where[k].lane }))
-  const placedMarkers = markerPx.map((m, k) => ({ ...m, text: where[bandPx.length + k].text, tx: where[bandPx.length + k].x, lane: where[bandPx.length + k].lane }))
+  const placedBands = bandPx.map((b, k) => ({ ...b, text: where[k].text, full: where[k].full, tx: where[k].x, lane: where[k].lane }))
+  const placedMarkers = markerPx.map((m, k) => ({ ...m, text: where[bandPx.length + k].text, full: where[bandPx.length + k].full, tx: where[bandPx.length + k].x, lane: where[bandPx.length + k].lane }))
 
   const centres = categories.map((_, i) => gutter + band * (i + 0.5))
   const widths = categories.map((c) => measure(c))
@@ -341,7 +341,10 @@ export const BarChart = React.forwardRef<HTMLDivElement, BarChartProps>(function
   const style = axisFormat ?? axisStyleFor(format)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const notes = React.useMemo(() => resolveNotes(categories, bands, markers), [categories.join("\u0000"), bands, markers])
-  const lanes = notes.any ? noteLaneCount([...notes.bands.map((b) => b.label), ...notes.markers.map((m) => m.label)], measure, Math.max(0, width - 56)) : 0
+  // Provisional places, before the gutter is known, so the lanes the notes need are counted from where they will sit.
+  const provBand = Math.max(1, (width - 64) / Math.max(1, categories.length))
+  const provX = (i: number) => 48 + provBand * (i + 0.5)
+  const lanes = notes.any ? noteLaneCount([...notes.bands.map((b) => ({ x0: 48 + provBand * b.i0 + 4, label: b.label })), ...notes.markers.map((m) => ({ x0: provX(m.i) + 8, label: m.label }))], measure, 48, width - 16) : 0
   const top = TOP + lanes * noteLane
   const money = React.useMemo<MoneyOptions>(() => ({ currency, currencyDisplay }), [currency, currencyDisplay])
   const valueOf = (t: ChartTrack, i: number) => exact(t.values[i], t.format ?? format, money)
