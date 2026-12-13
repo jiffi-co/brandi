@@ -243,6 +243,7 @@ export const LineChart = React.forwardRef<HTMLDivElement, LineChartProps>(functi
   const view: ChartState = state === "ready" && !hasData ? "empty" : state
   const announce = useArrived(view === "error")
   const style = axisFormat ?? axisStyleFor(format)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   const notes = React.useMemo(() => resolveNotes(categories, bands, markers), [categories.join("\u0000"), bands, markers])
   const lanes = notes.any ? noteLaneCount([...notes.bands.map((b) => b.label), ...notes.markers.map((m) => m.label)], measure, Math.max(0, width - 56)) : 0
   const top = TOP + lanes * noteLane
