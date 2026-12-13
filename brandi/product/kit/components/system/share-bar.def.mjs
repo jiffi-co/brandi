@@ -64,7 +64,7 @@ export default {
       "Chart text fell under 4.5:1 in dark (round 4): the legend is measured in both themes.",
     ],
   },
-  frame: { width: 960, height: 1100 },
+  frame: { width: 960, height: 1500 },
   logic: "retry: () => {}",
   examples: [
     {

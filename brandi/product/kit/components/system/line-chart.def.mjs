@@ -28,6 +28,8 @@ export default {
     { name: "height", type: "number", default: "240", doc: "The chart's height in px, period labels included. The legend sits above it." },
     { name: "format", type: "NumberStyle", default: '"number"', doc: "The exact style for the tooltip, the announcement and the hidden table." },
     { name: "axisFormat", type: "NumberStyle", doc: "The rounded style on the axis. Defaults to the compact form of format." },
+    { name: "bands", type: "ChartBand[]", doc: "Stretches of the x axis to shade, by the data's own labels: { from, to, label }, an outage or provisional days. Each is drawn with a dashed edge at each end and its label written above the plot, so it never rests on the tint, and is named in the hidden table's Note column and in each point's announcement. A band on one point is a step wide. A label the data does not have is ignored." },
+    { name: "markers", type: "ChartMarker[]", doc: "Events or points on the x axis, by the data's own labels: { at, label, value? }. A line with a diamond and its label above the plot; with a value, the point itself is marked. Named like a band." },
     { name: "labelHeading", type: "string", default: '"Period"', doc: "The hidden table's first column heading, such as Month." },
   ],
   notes: {
@@ -63,7 +65,7 @@ export default {
       "In forced colours the lines keep their series colours, while text, gridlines and the zero line take the system's colours. The comparison takes the system's text colour, still dashed, so it stands clear of the gridlines.",
     ],
   },
-  frame: { width: 960, height: 2950 },
+  frame: { width: 960, height: 3700 },
   logic: "retry: () => {}",
   examples: [
     {
@@ -74,6 +76,20 @@ export default {
 <x-import component-from-global-scope="NS.LineChart" data="{{bookings}}" area="{{yes}}" label-heading="Week"></x-import>
 </x-import>`,
       vals: { yes: true, bookings: weeks.map((label, i) => ({ label, value: [118, 126, 121, 140, 152, 149, 171, 188, 182, 214, 239, 264][i] })) },
+    },
+    {
+      id: "notes",
+      title: "A band and two markers, named on the chart",
+      layout: "block",
+      markup: `<x-import component-from-global-scope="NS.ChartFigure" title="Bookings per week, with notes" summary="Bookings dipped in the outage and recovered.">
+<x-import component-from-global-scope="NS.LineChart" data="{{noteWeeks}}" label-heading="Week" bands="{{noteBands}}" markers="{{noteMarkers}}"></x-import>
+</x-import>
+<div style="width: 390px; margin-top: 24px;"><x-import component-from-global-scope="NS.LineChart" data="{{noteWeeks}}" label-heading="Week" bands="{{noteBands}}" markers="{{noteMarkers}}" title="Narrow, with notes" data-narrow=""></x-import></div>`,
+      vals: {
+        noteWeeks: weeks.map((label, i) => ({ label, value: [118, 126, 121, 140, 152, 149, 171, 188, 182, 214, 239, 264][i] })),
+        noteBands: [{ from: "W4", to: "W6", label: "Outage" }, { from: "W9", label: "Provisional" }],
+        noteMarkers: [{ at: "W2", label: "Launch" }, { at: "W11", label: "Price rise", value: 239 }],
+      },
     },
     {
       id: "compare",
@@ -161,6 +177,44 @@ export default {
     },
   ],
   checks: [
+    {
+      name: "A band is shaded between the points it names, edged and written above the plot, a band on one point is a step wide, and a marker is a line and a diamond with its words",
+      example: "notes",
+      async run({ page, scope, expect }) {
+        const chart = scope.locator('[data-slot="line-chart"]').first()
+        const fills = await chart.locator('[data-slot="chart-band-fill"]').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.right] }))
+        expect.equal(fills.length, 2, "two bands")
+        const [gx] = await chart.locator('[data-slot="chart-grid"]').first().evaluate((el) => [el.getBoundingClientRect().x])
+        const step = (await chart.locator('[data-slot="chart-grid"]').first().evaluate((el) => el.getBoundingClientRect().width)) / 11
+        const near = (a, b) => Math.abs(a - b) < 1.5
+        expect(near(fills[0][0], gx + step * 3) && near(fills[0][1], gx + step * 5), `W4 to W6 runs from the fourth point to the sixth (${fills[0].join("..")})`)
+        expect(near(fills[1][1] - fills[1][0], step), "a band on one point is a step wide")
+        expect.equal((await chart.locator('[data-slot="chart-band"] [data-slot="chart-note-label"]').allTextContents()).map((t) => t.trim()).join("|"), "Outage|Provisional", "both are written on the chart")
+        expect.equal((await chart.locator('[data-slot="chart-event"] [data-slot="chart-note-label"]').allTextContents()).map((t) => t.trim()).join("|"), "Launch|Price rise", "and both markers")
+        expect.equal(await chart.locator('[data-slot="chart-event-point"]').count(), 1, "a marker with a value marks the point")
+        await chart.locator('[data-slot="chart-plot"]').focus()
+        for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowRight")
+        expect.equal(await c.said(chart), "W5: 152. 5 of 12. Outage.", "the announcement carries the band")
+        const rows = await c.table(chart)
+        expect.equal(rows[0].join("|"), "Week|Bookings per week, with notes|Note", "the table has a Note column")
+        expect.equal(rows.slice(1).map((r) => r[2]).join("|"), "|Launch||Outage|Outage|Outage|||Provisional||Price rise|", "and names each row's notes")
+      },
+    },
+    {
+      name: "In a narrow line chart every note's words sit inside the chart and clear of each other",
+      example: "notes",
+      async run({ scope, expect }) {
+        const narrow = scope.locator('[data-slot="line-chart"][data-narrow]')
+        const box = await narrow.boundingBox()
+        const labels = await narrow.locator('[data-slot="chart-note-label"]').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { t: e.textContent, x: r.x, r: r.right, y: r.y, b: r.bottom } }))
+        expect(labels.length >= 3, `the notes have words (${labels.map((l) => l.t).join(", ")})`)
+        for (const l of labels) expect(l.x >= box.x - 1 && l.r <= box.x + box.width + 1, `${l.t} is inside the chart`)
+        for (let i = 0; i < labels.length; i++) for (let j = i + 1; j < labels.length; j++) {
+          const a = labels[i], b = labels[j]
+          expect(!(a.x < b.r && b.x < a.r && a.y < b.b && b.y < a.b), `${a.t} and ${b.t} do not overlap`)
+        }
+      },
+    },
     {
       name: "Left and Right step through the points and announce every series at each, and Home and End jump to the ends",
       example: "compare",

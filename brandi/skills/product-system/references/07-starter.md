@@ -591,6 +591,16 @@ Each is a rule, then the cause that taught it. All of them come from the last bu
   ("-", "1.") or out-of-range one waits, and the text is never reformatted while the field has focus.
 - **Draw a loss and a target on a ShareBar, not over it.** A part marked `loss` is hatched after the others and listed as Loss; a
   `marker` is a line at a value with a legend entry. Both put the bar on the parts' own scale.
+- **Mark an outage or an event on the chart, by label.** `bands` shade a stretch and `markers` mark a point of a LineChart or
+  BarChart, each by the data's own labels and each written on the chart, in the hidden table's Note column and in the point's
+  announcement. The shading is not what says it: a dashed edge and the words stay in forced colours.
+- **Put a rate over amounts on the same bars.** A BarChart series with `kind: "line"` is drawn as a line over the bars; with
+  `axis: "right"` it takes its own scale and, with `format`, its own number style, and the legend says "(right axis)".
+- **Make bars choosable with `onBarActivate`**, not buttons beside the chart. Enter or Space on the bar the arrow keys are on, or a
+  click, calls it; the plot stays one tab stop.
+- **Pin, expand and keep phone actions on a DataTable.** `pinFirstColumn` holds the naming column at the left over an opaque ground
+  (the row washes are translucent); `renderDetail` gives each row a "Details for [name]" button with `aria-expanded`, keyed by row;
+  under 640px every column marked `phone: "action"` keeps its button beside the expander and the menu.
 - **Wrap the product's name in the lockup, never cut it.** The rail's lockup cut "Command Centre" with an ellipsis beside the mark
   at 240px, and the product stacked it by hand. The name wraps, and drops under the mark with its hairline when even two
   lines will not fit beside it.

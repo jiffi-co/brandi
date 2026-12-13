@@ -16,9 +16,14 @@ import {
   exact,
   gridLine,
   halo,
+  holdsZero,
   labelText,
+  noteLane,
   niceScale,
+  noteLaneCount,
   paintFill,
+  placeNotes,
+  resolveNotes,
   paintStroke,
   spreadLabels,
   thinLabels,
@@ -32,6 +37,8 @@ import {
   zeroLine,
   type ChartDatum,
   type ChartLabels,
+  type ChartBand,
+  type ChartMarker,
   type ChartSeries,
   type ChartState,
   type ChartPaint,
@@ -67,6 +74,27 @@ export interface BarChartProps extends Omit<React.ComponentPropsWithoutRef<"div"
   axisFormat?: NumberStyle
   /** The hidden table's first column heading. */
   labelHeading?: string
+  /** Stretches of the x axis to shade, by the data's own labels: an outage, provisional days. Each is named on the chart, in the hidden table and in each point's announcement. */
+  bands?: ChartBand[]
+  /** Events or points on the x axis, by the data's own labels, each named the same way. With `value` the point itself is marked on the left axis. */
+  markers?: ChartMarker[]
+  /**
+   * Makes the bars choosable: opens a record, filters the page. Enter or Space on the bar the arrow keys are on, or a click or tap
+   * on one. The bar is named the way the chart already announces it, its label and exact value, and the chart's description says
+   * Enter chooses. Without it nothing is pressable and the bars are not tab stops: one stop, the arrow keys inside it, as ever.
+   */
+  onBarActivate?: (bar: BarActivation) => void
+}
+
+/** What a chosen bar tells the page. `series` is the series' key when one bar was clicked in a grouped chart, and missing when a whole category was chosen by keyboard. */
+export interface BarActivation {
+  index: number
+  label: string
+  series?: string
+  /** The bar's own value when one bar is meant (or the chart has one series), else null. */
+  value: number | null
+  /** Every series' value at this label, by key. */
+  values: Record<string, number | null>
 }
 
 const TOP = 10
@@ -92,12 +120,19 @@ function layout(
   labels: ChartLabels,
   measure: (text: string) => number,
   axisFormat: NumberStyle,
-  format: NumberStyle
+  format: NumberStyle,
+  top: number,
+  notes: ReturnType<typeof resolveNotes>,
+  lanes: number
 ) {
   const n = categories.length
-  const plain = tracks.filter((t) => !t.compare)
+  const plain = tracks.filter((t) => !t.compare && t.kind === "bar")
+  const lineTracks = tracks.filter((t) => !t.compare && t.kind === "line")
   const compare = tracks.filter((t) => t.compare)
   const domain: number[] = []
+  // Lines on the left axis share it with the bars; lines on the right have a scale of their own.
+  for (const t of lineTracks) if (t.axis === "left") for (const v of t.values) if (v !== null) domain.push(v)
+  const rightTracks = lineTracks.filter((t) => t.axis === "right")
   for (let i = 0; i < n; i++) {
     let pos = 0
     let neg = 0
@@ -112,11 +147,18 @@ function layout(
     for (const t of compare) if (t.values[i] !== null) domain.push(t.values[i] as number)
   }
 
-  const plotH = Math.max(48, height - TOP - AXIS)
+  const plotH = Math.max(48, height - top - AXIS)
   const scale = niceScale(domain, plotH)
   const tickText = tickLabels(scale.ticks, axisFormat, format)
   const gutter = Math.ceil(Math.max(16, ...tickText.map(measure))) + 8
-  const y = (v: number) => TOP + ((scale.hi - v) / (scale.hi - scale.lo)) * plotH
+  const y = (v: number) => top + ((scale.hi - v) / (scale.hi - scale.lo)) * plotH
+  // The right axis, when a line asks for it: its own rounded scale, in the style of its first series.
+  const rightValues = rightTracks.flatMap((t) => t.values.filter((v): v is number => v !== null))
+  const rScale = rightTracks.length ? niceScale(rightValues, plotH, holdsZero(rightValues, false)) : null
+  const rFormat = rightTracks[0]?.format ?? format
+  const rText = rScale ? tickLabels(rScale.ticks, axisStyleFor(rFormat), rFormat) : []
+  const gutterR = rScale ? Math.ceil(Math.max(16, ...rText.map(measure))) + 8 : 0
+  const yRight = (v: number) => (rScale ? top + ((rScale.hi - v) / (rScale.hi - rScale.lo)) * plotH : 0)
 
   // A stack of two to four is named beside its last bar, when the chart is wide enough to keep the plot.
   let last = -1
@@ -138,7 +180,7 @@ function layout(
       right = 0
     }
   }
-  const plotW = Math.max(24, width - gutter - right)
+  const plotW = Math.max(24, width - gutter - right - gutterR)
   const band = plotW / n
   const bw = barWidth(band)
   const groupW = stacked ? bw : bw * plain.length + GAP * (plain.length - 1)
@@ -187,7 +229,7 @@ function layout(
     t.values.flatMap((v, i) => (v === null ? [] : [{ key: `${t.key}-${i}`, x1: groupLeft(i) - 4, x2: groupLeft(i) + groupW + 4, y: y(v) }]))
   )
 
-  const placed = direct ? spreadLabels(ends.map((e) => e.mid), 16, TOP, TOP + plotH) : []
+  const placed = direct ? spreadLabels(ends.map((e) => e.mid), 16, top, top + plotH) : []
   const named2 = direct
     ? ends.map((e, k) => {
         const x = e.right + 8
@@ -195,6 +237,28 @@ function layout(
         return { key: e.key, text: e.label, x, y: placed[k], leader: moved ? ([e.right + 1, e.mid, x - 3, placed[k]] as const) : null }
       })
     : []
+
+  const r2 = (v: number) => Math.round(v * 100) / 100
+  const lines = lineTracks.map((t) => {
+    const at = t.axis === "right" ? yRight : y
+    const runs: Array<Array<[number, number]>> = []
+    let run: Array<[number, number]> = []
+    t.values.forEach((v, i) => {
+      if (v === null) {
+        if (run.length) runs.push(run)
+        run = []
+      } else run.push([r2(gutter + band * (i + 0.5)), r2(at(v))])
+    })
+    if (run.length) runs.push(run)
+    return { key: t.key, paint: t.paint, axis: t.axis, paths: runs.filter((p) => p.length > 1).map((p) => `M${p.map(([a, b]) => `${a},${b}`).join("L")}`), dots: runs.filter((p) => p.length === 1).map((p) => p[0]), all: runs.flat() }
+  })
+
+  // Bands and markers where the data's labels are, with their words in the lanes above the plot.
+  const bandPx = notes.bands.map((b) => ({ x0: gutter + band * b.i0, x1: gutter + band * (b.i1 + 1), label: b.label }))
+  const markerPx = notes.markers.map((m) => ({ x: gutter + band * (m.i + 0.5), label: m.label, cy: m.value === null ? null : Math.max(top, Math.min(top + plotH, y(m.value))) }))
+  const where = placeNotes([...bandPx.map((b) => ({ x0: b.x0 + 4, x1: b.x1, label: b.label })), ...markerPx.map((m) => ({ x0: m.x + 8, x1: m.x, label: m.label }))], measure, gutter, gutter + plotW, lanes)
+  const placedBands = bandPx.map((b, k) => ({ ...b, text: where[k].text, tx: where[k].x, lane: where[k].lane }))
+  const placedMarkers = markerPx.map((m, k) => ({ ...m, text: where[bandPx.length + k].text, tx: where[bandPx.length + k].x, lane: where[bandPx.length + k].lane }))
 
   const centres = categories.map((_, i) => gutter + band * (i + 0.5))
   const widths = categories.map((c) => measure(c))
@@ -205,10 +269,16 @@ function layout(
   const xLabels = thinLabels(middles, widths).map((i) => ({ i, anchor: anchors[i], x: anchors[i] === "start" ? 0 : anchors[i] === "end" ? width : centres[i] }))
 
   return {
+    top,
     gutter,
+    gutterR,
     plotW,
     plotH,
     band,
+    lines,
+    rightTicks: rScale ? rScale.ticks.map((v, k) => ({ value: v, y: Math.round(yRight(v)) + 0.5, label: rText[k] })) : [],
+    bands: placedBands,
+    markerNotes: placedMarkers,
     zero,
     groupLeft,
     groupW,
@@ -238,6 +308,9 @@ export const BarChart = React.forwardRef<HTMLDivElement, BarChartProps>(function
     format = "number",
     axisFormat,
     labelHeading = "Category",
+    bands,
+    markers,
+    onBarActivate,
     className,
     ...rest
   },
@@ -247,10 +320,10 @@ export const BarChart = React.forwardRef<HTMLDivElement, BarChartProps>(function
   const merged = useMergedRef(ref, own)
   const probe = React.useRef<HTMLSpanElement | null>(null)
   const measure = useTextWidth(probe)
-  const text = useChartText(title, summary, "Use the Left and Right arrow keys to move through the bars.")
+  const text = useChartText(title, summary, `Use the Left and Right arrow keys to move through the bars.${typeof onBarActivate === "function" ? " Press Enter or Space to choose one." : ""}`)
   // One series with no `series` list is named after the chart, the figure's heading inside a ChartFigure.
   const tracks = React.useMemo(() => toTracks(data, series, text.caption ?? "Value"), [data, series, text.caption])
-  const plain = tracks.filter((t) => !t.compare)
+  const plain = tracks.filter((t) => !t.compare && t.kind === "bar")
   const single = tracks.length === 1
   const withTotal = stacked && plain.length > 1
   const categories = data.map((d) => d.label)
@@ -258,6 +331,10 @@ export const BarChart = React.forwardRef<HTMLDivElement, BarChartProps>(function
   const view: ChartState = state === "ready" && !hasData ? "empty" : state
   const announce = useArrived(view === "error")
   const style = axisFormat ?? axisStyleFor(format)
+  const notes = React.useMemo(() => resolveNotes(categories, bands, markers), [categories.join("\u0000"), bands, markers])
+  const lanes = notes.any ? noteLaneCount([...notes.bands.map((b) => b.label), ...notes.markers.map((m) => m.label)], measure, Math.max(0, width - 56)) : 0
+  const top = TOP + lanes * noteLane
+  const valueOf = (t: ChartTrack, i: number) => exact(t.values[i], t.format ?? format)
 
   const totalAt = (i: number) => {
     const parts = plain.map((t) => t.values[i]).filter((v): v is number => v !== null)
@@ -266,19 +343,27 @@ export const BarChart = React.forwardRef<HTMLDivElement, BarChartProps>(function
   const points = usePoints(data.length, (i) =>
     describePoint(
       categories[i],
-      tracks.map((t) => ({ label: t.label, value: exact(t.values[i], format) })),
+      tracks.map((t) => ({ label: t.label, value: valueOf(t, i) })),
       i,
       data.length,
       single,
       withTotal ? exact(totalAt(i), format) : undefined
-    )
+    ) + (notes.words(i).length ? ` ${notes.words(i).join(", ")}.` : "")
   )
 
   const geo = React.useMemo(
-    () => (view === "ready" ? layout(tracks, categories, width, height, stacked, labels, measure, style, format) : null),
+    () => (view === "ready" ? layout(tracks, categories, width, height, stacked, labels, measure, style, format, top, notes, lanes) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [view, tracks, data, width, height, stacked, labels, measure, style, format]
+    [view, tracks, data, width, height, stacked, labels, measure, style, format, top, notes, lanes]
   )
+
+  const choosable = typeof onBarActivate === "function"
+  const activate = (index: number, seriesKey?: string) => {
+    if (!choosable || index < 0 || index >= data.length) return
+    const values = Object.fromEntries(tracks.map((t) => [t.key, t.values[index]]))
+    const one = seriesKey !== undefined ? tracks.find((t) => t.key === seriesKey) : single ? tracks[0] : undefined
+    onBarActivate?.({ index, label: categories[index], series: seriesKey, value: one ? one.values[index] : null, values })
+  }
 
   // A point past the end of new data is no point at all.
   const active = points.active !== null && points.active < data.length ? points.active : null
@@ -317,19 +402,34 @@ export const BarChart = React.forwardRef<HTMLDivElement, BarChartProps>(function
               aria-label={text.labelledBy ? undefined : "Bar chart"}
               aria-describedby={text.describedBy}
               tabIndex={0}
-              onKeyDown={points.onKeyDown}
+              onKeyDown={(e) => {
+                if (choosable && active !== null && (e.key === "Enter" || e.key === " ")) {
+                  e.preventDefault()
+                  activate(active)
+                  return
+                }
+                points.onKeyDown(e)
+              }}
+              onClick={(e) => {
+                if (!choosable) return
+                const el = e.currentTarget
+                const rect = el.getBoundingClientRect()
+                const scale = rect.width ? el.offsetWidth / rect.width : 1
+                const bar = (e.target as Element).closest?.("[data-series]")
+                activate(geo.indexAt((e.clientX - rect.left) * scale), bar?.getAttribute("data-series") ?? undefined)
+              }}
               onBlur={points.onBlur}
               onPointerMove={(e) => points.fromPointer(e, geo.indexAt)}
               onPointerDown={(e) => points.fromPointer(e, geo.indexAt)}
               onPointerLeave={points.onPointerLeave}
-              className="absolute inset-0 touch-pan-y rounded-xs"
+              className={cn("absolute inset-0 touch-pan-y rounded-xs", choosable && "cursor-pointer")}
             >
               <svg width={width} height={height} aria-hidden="true" focusable="false" className="block overflow-visible">
                 {active !== null ? (
                   <rect
                     data-slot="chart-active"
                     x={geo.gutter + geo.band * active + 1}
-                    y={TOP}
+                    y={geo.top}
                     width={Math.max(0, geo.band - 2)}
                     height={geo.plotH}
                     rx="4"
@@ -346,6 +446,7 @@ export const BarChart = React.forwardRef<HTMLDivElement, BarChartProps>(function
                     {t.label}
                   </text>
                 ))}
+                <chart.Notes layer="back" bands={geo.bands} markers={[]} top={geo.top - lanes * noteLane} plotTop={geo.top} plotBottom={geo.top + geo.plotH} />
                 {geo.bars.map((b) => (
                   <path key={b.key} data-slot="chart-bar" data-series={b.series} data-index={b.index} d={b.d} className={paintFill[b.paint]} />
                 ))}
@@ -362,9 +463,25 @@ export const BarChart = React.forwardRef<HTMLDivElement, BarChartProps>(function
                     className={paintStroke.compare}
                   />
                 ))}
+                {geo.lines.map((l) => (
+                  <g key={l.key} data-slot="chart-series" data-series={l.key} data-axis={l.axis}>
+                    {l.paths.map((d, k) => (
+                      <path key={k} data-slot="chart-line" d={d} fill="none" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" className={paintStroke[l.paint]} />
+                    ))}
+                    {l.all.map(([cx, cy], k) => (
+                      <circle key={k} data-slot="chart-dot" cx={cx} cy={cy} r="3.5" strokeWidth="3" paintOrder="stroke" className={cn(paintFill[l.paint], halo)} />
+                    ))}
+                  </g>
+                ))}
+                {geo.rightTicks.map((t) => (
+                  <text key={`r-${t.value}`} data-slot="chart-axis-label" data-axis="right" x={geo.gutter + geo.plotW + 8} y={t.y} dy="0.32em" textAnchor="start" className={axisText}>
+                    {t.label}
+                  </text>
+                ))}
                 <line data-slot="chart-zero" x1={geo.gutter} x2={geo.gutter + geo.plotW} y1={Math.round(geo.zero) + 0.5} y2={Math.round(geo.zero) + 0.5} className={zeroLine} shapeRendering="crispEdges" />
+                <chart.Notes layer="front" bands={geo.bands} markers={geo.markerNotes} top={geo.top - lanes * noteLane} plotTop={geo.top} plotBottom={geo.top + geo.plotH} />
                 {geo.xLabels.map((l) => (
-                  <text key={l.i} data-slot="chart-axis-label" x={l.x} y={TOP + geo.plotH + 7} dy="0.71em" textAnchor={l.anchor} className={axisText}>
+                  <text key={l.i} data-slot="chart-axis-label" x={l.x} y={geo.top + geo.plotH + 7} dy="0.71em" textAnchor={l.anchor} className={axisText}>
                     {categories[l.i]}
                   </text>
                 ))}
@@ -381,17 +498,17 @@ export const BarChart = React.forwardRef<HTMLDivElement, BarChartProps>(function
                 <chart.Tooltip
                   from={geo.groupLeft(active)}
                   to={geo.groupLeft(active) + geo.groupW}
-                  top={TOP}
+                  top={geo.top}
                   left={geo.gutter}
                   right={geo.gutter + geo.plotW}
-                  title={categories[active]}
+                  title={notes.words(active).length ? `${categories[active]} · ${notes.words(active).join(", ")}` : categories[active]}
                   single={single}
                   rows={tracks.map((t) => ({
                     key: t.key,
                     paint: t.paint,
-                    mark: t.compare ? "dash" : "bar",
+                    mark: t.compare ? "dash" : t.kind === "line" ? "line" : "bar",
                     label: t.label,
-                    value: exact(t.values[active], format),
+                    value: valueOf(t, active),
                     missing: t.values[active] === null,
                   }))}
                   total={withTotal ? exact(totalAt(active), format) : undefined}
@@ -407,7 +524,8 @@ export const BarChart = React.forwardRef<HTMLDivElement, BarChartProps>(function
             labelHeading={labelHeading}
             labels={categories}
             columns={[
-              ...tracks.map((t) => ({ key: t.key, label: t.label, cells: t.values.map((v) => exact(v, format)) })),
+              ...tracks.map((t) => ({ key: t.key, label: `${t.label}${t.axis === "right" ? " (right axis)" : ""}`, cells: t.values.map((v) => exact(v, t.format ?? format)) })),
+              ...(notes.any ? [{ key: "notes", label: "Note", cells: categories.map((_, i) => notes.words(i).join(", ")) }] : []),
               ...(withTotal ? [{ key: "total", label: "Total", cells: categories.map((_, i) => exact(totalAt(i), format)) }] : []),
             ]}
           />

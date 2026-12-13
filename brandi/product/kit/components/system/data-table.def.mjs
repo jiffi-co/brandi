@@ -131,6 +131,11 @@ export default {
     { name: "maxHeight", type: "number | string", doc: "The rows scroll under a head that sticks. px, or any CSS length." },
     { name: "footer", type: "ReactNode", doc: "Under the rows, on the subtle surface: put Pagination here." },
     { name: "cue", type: "boolean", default: "false", doc: "A table that scrolls sideways fades its right edge, so the columns beyond it are seen to exist." },
+    { name: "pinFirstColumn", type: "boolean", default: "false", doc: "Pins the first column while a wide table scrolls sideways: the naming column, after the checkbox and the expander when there are any. Its cells keep the row's wash (hover, selected) over an opaque surface, so scrolled cells never show through, and a hairline marks its edge once the table scrolls. Under 640px the table is a list and there is nothing to pin." },
+    { name: "renderDetail", type: "(row: Record<string, unknown>) => ReactNode", doc: "Rows open a panel of detail under them. Each row gets a button, Details for [name], with aria-expanded and aria-controls, in front of the first column; the panel is a row of its own spanning the table. Opening a row with onRowClick is a separate press. Under 640px the same button sits at the row's end and the panel under it." },
+    { name: "expandedKeys", type: "string[]", doc: "The keys of the rows open, when the page holds them." },
+    { name: "defaultExpanded", type: "string[]", doc: "The keys of the rows open at first, when the table holds them." },
+    { name: "onExpandedChange", type: "(keys: string[]) => void", doc: "Called with the keys of the rows open after one opens or closes." },
     { name: "totals", type: "Record<string, unknown>", doc: "A totals row under the rows, in their columns: plain data, like a row, with the naming column saying what it totals (Total, 6 invoices). It stays last whatever the sort, is never selected, and a cell it leaves out stays blank. On a phone it closes the list, each figure named." },
     { name: "toolbar", type: "{ label: string; bulkActions?: Array<{ label: string; icon?: IconName; variant?: \"secondary\" | \"primary\" | \"danger\"; disabled?: boolean; onSelect?: (keys: string[]) => void }>; children?: ReactNode; summary?: ReactNode; sticky?: boolean }", doc: "A Toolbar above the table. Selecting rows hands it the count, and its bulk actions get the keys of the selected rows on screen. With no filters (children) it shows how many rows there are, in the table's noun, until rows are selected; summary replaces that, for a table showing one page of many." },
     { name: "loading", type: "boolean", default: "false", doc: "The head stays; the rows wait as skeletons, and the table says it is loading." },
@@ -212,8 +217,8 @@ export default {
       "Up and Down between a list and its detail is still left to the page, as the reference left it.",
     ],
   },
-  frame: { width: 960, height: 3880 },
-  state: { opened: "", reminded: "", retried: 0 },
+  frame: { width: 960, height: 5600 },
+  state: { opened: "", reminded: "", retried: 0, expanded: "" },
   logic: `openedLine: self.state.opened ? "Opened " + self.state.opened + "." : "No invoice open.",
 openInvoice: (row) => self.setState({ opened: (row.client && row.client.title) || String(row.id) }),
 remindedLine: self.state.reminded ? "Reminders queued for invoices " + self.state.reminded + "." : "No reminders queued.",
@@ -240,6 +245,14 @@ pages: window.React.createElement(NS.Pagination, { page: 1, pageSize: 6, total: 
 noMatchPages: window.React.createElement(NS.Pagination, { page: 1, pageSize: 6, total: 0, empty: "No invoices match these filters." }),
 remindColumns: ${JSON.stringify(invoiceColumns.filter((c) => c.key !== "actions"))}.concat([
   { key: "remind", label: "Remind", phone: "action", render: (row) => window.React.createElement(NS.Button, { size: "sm", icon: "Send", "aria-label": "Remind " + row.client.title, onClick: () => self.setState({ reminded: row.client.title }) }, "Remind") },
+  { key: "actions", label: "Actions", type: "actions", items: ${JSON.stringify(MENU)} },
+]),
+detail: (row) => window.React.createElement("p", { "data-detail-text": "", className: "type-body" }, "Detail for " + (row.client && row.client.title ? row.client.title : row.client)),
+noteOpen: (keys) => self.setState({ expanded: keys.join(",") }),
+expandedLine: "Open: " + (self.state.expanded || "none") + ".",
+twoActionColumns: ${JSON.stringify(invoiceColumns.filter((c) => c.key !== "actions"))}.concat([
+  { key: "remind", label: "Remind", phone: "action", render: (row) => window.React.createElement(NS.Button, { size: "sm", icon: "Send", "aria-label": "Remind " + row.client.title }, "Remind") },
+  { key: "view", label: "View", phone: "action", render: (row) => window.React.createElement(NS.Button, { size: "sm", variant: "ghost", "aria-label": "View " + row.client.title }, "View") },
   { key: "actions", label: "Actions", type: "actions", items: ${JSON.stringify(MENU)} },
 ]),
 personHref: (row) => "#person-" + row.id,
@@ -314,6 +327,31 @@ retriedLine: self.state.retried ? "Tried again " + self.state.retried + (self.st
       width: 720,
       markup: `<x-import component-from-global-scope="NS.DataTable" caption="Subscriptions" columns="{{wideColumns}}" rows="{{wide}}" cue="{{yes}}"></x-import>`,
       vals: { wideColumns, wide, yes: true },
+    },
+    {
+      id: "pinned",
+      title: "A pinned first column, under hover and selection, with the checkbox pinned too",
+      layout: "block",
+      width: 660,
+      markup: `<x-import component-from-global-scope="NS.DataTable" caption="Pinned subscriptions" columns="{{wideColumns}}" rows="{{wide}}" selectable="{{yes}}" default-selected="{{pinSelected}}" pin-first-column="{{yes}}"></x-import>`,
+      vals: { wideColumns, wide, yes: true, pinSelected: ["w2"] },
+    },
+    {
+      id: "expandable",
+      title: "Rows that open a panel of detail, held and reported",
+      layout: "block",
+      width: 720,
+      markup: `<x-import component-from-global-scope="NS.DataTable" caption="Invoices with detail" columns="{{invoiceColumns}}" rows="{{invoices}}" render-detail="{{detail}}" default-expanded="{{firstOpen}}" on-expanded-change="{{noteOpen}}" on-row-click="{{openInvoice}}" selectable="{{yes}}" default-sort="{{byClient}}"></x-import>
+<p data-slot="example-status" class="type-meta text-text-muted">{{expandedLine}}</p><p data-opened-out="" class="type-meta text-text-muted">{{openedLine}}</p>`,
+      vals: { firstOpen: ["1043"], byClient: { key: "client", direction: "ascending" } },
+    },
+    {
+      id: "expandable-phone",
+      title: "At 390px every row action, the expander and the menu stay on the row",
+      layout: "block",
+      width: 390,
+      markup: `<x-import component-from-global-scope="NS.DataTable" caption="Invoices to work" columns="{{twoActionColumns}}" rows="{{chase}}" render-detail="{{detail}}" default-expanded="{{firstOpen}}"></x-import>`,
+      vals: { chase: invoices.slice(0, 2), firstOpen: ["1043"] },
     },
     {
       id: "totals",
@@ -501,6 +539,92 @@ retriedLine: self.state.retried ? "Tried again " + self.state.retried + (self.st
         await wide.locator('[data-scrolls="x"]').waitFor({ timeout: 5000 })
         const shown = await wide.evaluate((el) => getComputedStyle(el, "::after").display)
         expect.equal(shown, "block", "the edge fade is drawn")
+      },
+    },
+    {
+      name: "A pinned first column holds the left edge as the table scrolls sideways, with an opaque ground under hover and selection, above the head's other cells",
+      example: "pinned",
+      async run({ page, scope, expect }) {
+        const wide = scope.locator('[data-slot="data-table-wide"]')
+        const scroller = wide.locator('[data-scrolls="x"]')
+        await scroller.waitFor({ timeout: 5000 })
+        const box = async (loc) => loc.boundingBox()
+        const first = wide.locator('tbody tr[data-key="w1"] [data-slot="data-table-cell"]').first()
+        const check = wide.locator('tbody tr[data-key="w1"] [data-slot="data-table-select"]')
+        const before = { first: (await box(first)).x, root: (await box(scroller)).x }
+        await scroller.evaluate((el) => { el.scrollLeft = 260 })
+        await page.waitForTimeout(150)
+        const root = (await box(scroller)).x
+        expect(Math.abs((await box(check)).x - root) < 1.5, "the checkbox stays at the left edge")
+        expect(Math.abs((await box(first)).x - (root + 48)) < 1.5, `the first column stays beside it (${(await box(first)).x - root})`)
+        expect(before.first - before.root > 40, "and it began there")
+        expect.equal(await style(wide.locator('tbody tr[data-key="w1"] [data-slot="data-table-cell"]').first(), "borderRightWidth"), "1px", "a hairline marks its edge once the table scrolls")
+        // The washes are translucent: the pinned cell paints its own opaque ground first, for a hovered row and a selected one.
+        const surface = await roleValue(page, "surface", "backgroundColor")
+        await wide.locator('tbody tr[data-key="w1"]').hover()
+        expect.equal(await style(first, "backgroundColor"), surface, "hovered: an opaque surface under the wash")
+        expect((await style(first, "backgroundImage")).includes("gradient"), "and the wash over it")
+        const selected = wide.locator('tbody tr[data-key="w2"] [data-slot="data-table-cell"]').first()
+        expect.equal(await style(selected, "backgroundColor"), surface, "selected: the same opaque ground")
+        // The pinned head cells sit over the scrolling ones, at the corner too.
+        const z = (loc) => loc.evaluate((el) => Number(getComputedStyle(el).zIndex))
+        const head = wide.locator('thead [data-slot="data-table-head"]').first()
+        const others = wide.locator('thead [data-slot="data-table-head"]').nth(2)
+        expect((await z(head)) > (await z(others)), "the pinned head is above the other heads")
+        const hit = await head.evaluate((el) => { const r = el.getBoundingClientRect(); const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return el.contains(top) })
+        expect(hit, "nothing scrolls over the pinned head")
+      },
+    },
+    {
+      name: "An expander opens a row's panel under it: named for the row, aria-expanded and aria-controls, keyed by the row so a sort keeps it, spanning the table, and not opening the row",
+      example: "expandable",
+      async run({ page, scope, expect }) {
+        const wide = scope.locator('[data-slot="data-table-wide"]')
+        const button = (name) => wide.getByRole("button", { name: `Details for ${name}` })
+        const second = button("[Northside Vets]")
+        expect.equal(await second.getAttribute("aria-expanded"), "true", "the row held open at first")
+        const panelId = await second.getAttribute("aria-controls")
+        const panel = wide.locator(`[id="${panelId}"]`)
+        expect.equal((await panel.locator("[data-detail-text]").textContent()), "Detail for [Northside Vets]", "its panel, found by aria-controls")
+        const heads = await wide.locator("thead th").count()
+        expect.equal(await panel.locator("td").getAttribute("colspan"), String(heads), "the panel spans every column, the checkbox and the expander included")
+        const first = button("[Harbour Physio]")
+        expect.equal(await first.getAttribute("aria-expanded"), "false", "another row is closed")
+        expect.equal(await first.getAttribute("aria-controls"), null, "and controls nothing")
+        await first.focus()
+        await page.keyboard.press("Enter")
+        expect.equal(await first.getAttribute("aria-expanded"), "true", "Enter opens it")
+        expect.equal(await scope.locator("[data-slot=example-status]").textContent(), "Open: 1043,1042.", "onExpandedChange reported the keys open")
+        await page.keyboard.press("Space")
+        expect.equal(await first.getAttribute("aria-expanded"), "false", "Space closes it")
+        expect.equal(await scope.locator("[data-opened-out]").textContent(), "No invoice open.", "an expander press never opened the row")
+        // By key: sort the other way and the same row is still open.
+        await wide.getByRole("button", { name: "Client" }).click()
+        await wide.getByRole("button", { name: "Client" }).click()
+        expect.equal(await button("[Northside Vets]").getAttribute("aria-expanded"), "true", "after a sort the row that was open is still open")
+        expect.equal(await wide.locator('[data-slot="data-table-detail"]').count(), 1, "and only that row has a panel")
+      },
+    },
+    {
+      name: "Under 640px the expander and every row action stay on the row, at a touch target, and the panel sits under it",
+      example: "expandable-phone",
+      touch: true,
+      async run({ scope, expect }) {
+        const list = scope.locator('[data-slot="data-table-list"]')
+        const row = list.locator('[data-slot="list-row"]').first()
+        expect.equal(await row.getByRole("button", { name: "Remind [Harbour Physio]" }).count(), 1, "the first action column's button")
+        expect.equal(await row.getByRole("button", { name: "View [Harbour Physio]" }).count(), 1, "the second one too, not only the first")
+        expect.equal(await row.getByRole("button", { name: "More actions for [Harbour Physio]" }).count(), 1, "and the menu")
+        const expand = row.getByRole("button", { name: "Details for [Harbour Physio]" })
+        expect.equal(await expand.count(), 1, "and the expander")
+        const size = await expand.boundingBox()
+        expect(size.width >= 43.5 && size.height >= 43.5, `at a touch target (${size.width}x${size.height})`)
+        const open = list.getByRole("button", { name: "Details for [Northside Vets]" })
+        expect.equal(await open.getAttribute("aria-expanded"), "true", "a row held open")
+        const panel = list.locator(`[id="${await open.getAttribute("aria-controls")}"]`)
+        expect.equal(await panel.locator("[data-detail-text]").textContent(), "Detail for [Northside Vets]", "its panel is in the list, under the row")
+        await expand.click()
+        expect.equal(await expand.getAttribute("aria-expanded"), "true", "a press opens another")
       },
     },
     {

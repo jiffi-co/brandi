@@ -163,6 +163,24 @@ export interface DataTableProps extends Omit<React.HTMLAttributes<HTMLDivElement
   footer?: React.ReactNode
   /** A table that scrolls sideways fades its right edge, so the columns beyond it are seen to exist. Default false. */
   cue?: boolean
+  /**
+   * Pins the first column while a wide table scrolls sideways: the naming column, after the checkbox and the expander when there are
+   * any. Its cells keep the row's wash (hover, selected) over an opaque surface, so scrolled cells never show through, and a hairline
+   * marks its edge once the table scrolls. Under 640px the table is a list and there is nothing to pin.
+   */
+  pinFirstColumn?: boolean
+  /**
+   * Rows open a panel of detail under them: what it shows, from the row. Each row gets a button, "Details for [name]", with
+   * aria-expanded and aria-controls, in front of the first column; the panel is a row of its own spanning the table. Opening a row
+   * with `onRowClick` is a separate press. Under 640px the same button sits at the row's end and the panel under it.
+   */
+  renderDetail?: (row: DataTableRow) => React.ReactNode
+  /** The keys of the rows open, when the page holds them. */
+  expandedKeys?: string[]
+  /** The keys of the rows open at first, when the table holds them. */
+  defaultExpanded?: string[]
+  /** Called with the keys open after a row opens or closes. */
+  onExpandedChange?: (keys: string[]) => void
   /** A totals row under the rows, in their columns: plain data, like a row. Never sorted or selected, and a cell it leaves out stays blank. */
   totals?: DataTableRow
   /** A Toolbar above the table, told how many rows are selected. */
@@ -293,6 +311,11 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
     maxHeight,
     footer,
     cue = false,
+    pinFirstColumn = false,
+    renderDetail,
+    expandedKeys,
+    defaultExpanded,
+    onExpandedChange,
     totals,
     toolbar,
     loading = false,
@@ -334,6 +357,8 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
   const nameKey = (labelKey && cols.some((c) => c.key === labelKey) ? labelKey : cols.find((c) => typeOf(c) !== "actions")?.key) ?? ""
   const keyOf = React.useCallback((row: DataTableRow, index: number) => (missing(row[rowKey]) ? String(index) : String(row[rowKey])), [rowKey])
   const openable = Boolean(onRowClick || rowHref)
+  const expandable = typeof renderDetail === "function"
+  const detailBase = React.useId().replace(/[^A-Za-z0-9_-]/g, "")
 
   // -- Sorting: here from defaultSort, or by the server through sort and onSortChange. --
   const [ownSort, setOwnSort] = React.useState<DataTableSort | null>(defaultSort ?? null)
@@ -412,16 +437,44 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
     />
   )
 
+  // -- Expanded rows, by key, so a row that moves (a sort, a page of new rows) keeps its panel. --
+  const [ownExpanded, setOwnExpanded] = React.useState<string[]>(Array.isArray(defaultExpanded) ? defaultExpanded.map(String) : [])
+  const expanded = Array.isArray(expandedKeys) ? expandedKeys.map(String) : ownExpanded
+  const opened = keys.filter((k) => expanded.includes(k))
+  const toggleOpen = (key: string) => {
+    const next = opened.includes(key) ? opened.filter((k) => k !== key) : [...opened, key]
+    if (!Array.isArray(expandedKeys)) setOwnExpanded(next)
+    onExpandedChange?.(next)
+  }
+  const detailId = (key: string) => `${detailBase}-detail-${keys.indexOf(key)}`
+  /** The button that opens a row's panel: named for the row, saying whether it is open, at a touch target on touch. */
+  const expander = (key: string, name: string) => {
+    const open = opened.includes(key)
+    return (
+      <button
+        type="button"
+        data-slot="data-table-expand"
+        aria-expanded={open}
+        aria-controls={open ? detailId(key) : undefined}
+        aria-label={`Details for ${name}`}
+        onClick={() => toggleOpen(key)}
+        className="inline-flex size-8 items-center justify-center rounded-xs text-text-muted hover:bg-hover hover:text-text-strong pointer-coarse:size-11"
+      >
+        <Icon name="ChevronRight" size={16} className={cn("transition-transform motion-reduce:transition-none", open && "rotate-90")} />
+      </button>
+    )
+  }
+
   // -- The scroll box: a named region that takes focus when the table is wider or taller than its box. --
   const scroller = React.useRef<HTMLDivElement | null>(null)
-  const [scrolls, setScrolls] = React.useState({ x: false, y: false })
+  const [scrolls, setScrolls] = React.useState({ x: false, y: false, w: 0 })
   React.useLayoutEffect(() => {
     const el = scroller.current
     if (!el) return
     const measure = () => {
       const x = el.scrollWidth > el.clientWidth + 1
       const y = el.scrollHeight > el.clientHeight + 1
-      setScrolls((s) => (s.x === x && s.y === y ? s : { x, y }))
+      setScrolls((s) => (s.x === x && s.y === y && s.w === el.clientWidth ? s : { x, y, w: el.clientWidth }))
     }
     measure()
     const observer = new ResizeObserver(measure)
@@ -584,8 +637,10 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
   const phone = {
     meta: cols.filter((c) => c.key !== nameKey && typeOf(c) !== "actions" && ["meta", "labelled"].includes(c.phone ?? (typeOf(c) === "badge" ? "badge" : "meta"))),
     badge: cols.filter((c) => c.key !== nameKey && typeOf(c) !== "actions" && (c.phone ?? (typeOf(c) === "badge" ? "badge" : "meta")) === "badge"),
-    // One primary action per row, drawn as its cell draws it, at the row's end before the menu.
-    primary: cols.find((c) => c.key !== nameKey && typeOf(c) !== "actions" && c.phone === "action"),
+    // The row's own actions, each drawn as its cell draws it, at the row's end before the menu. Every column that asks for it
+    // (phone: "action") keeps its button on the phone: a row action in a column that was folded into the meta line's words
+    // could not be pressed there, and only the first of several used to survive.
+    primaries: cols.filter((c) => c.key !== nameKey && typeOf(c) !== "actions" && c.phone === "action"),
     actions: cols.find((c) => typeOf(c) === "actions" && c.phone !== "hidden"),
   }
 
@@ -597,7 +652,15 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
   const rowHeight = density === "compact" ? "h-(--row-compact)" : undefined
   // Inside a card, the first and last cells line up with the card's own 24px inset.
   const edge = nested ? "first:pl-6 last:pr-6" : undefined
-  const colCount = cols.length + (selectable ? 1 : 0)
+  const colCount = cols.length + (selectable ? 1 : 0) + (expandable ? 1 : 0)
+  // Pinned: the checkbox (3rem), the expander (2.5rem) and the naming column, each held at the left by what sits before it.
+  const SELECT_W = 48
+  const EXPAND_W = 40
+  const pinned = pinFirstColumn && view !== "loading"
+  const firstData = cols.find((c) => typeOf(c) !== "actions")?.key
+  const leftOf = (which: "select" | "expand" | "first") => (which === "select" ? 0 : which === "expand" ? (selectable ? SELECT_W : 0) : (selectable ? SELECT_W : 0) + (expandable ? EXPAND_W : 0))
+  // An opaque ground with the row's own wash over it, so a cell scrolled under a pinned one never shows through, hovered or selected.
+  const pinBody = "sticky z-[1] bg-surface bg-linear-to-r from-(--row-wash) to-(--row-wash)"
 
   // An editable column says so in its head, with a pencil, so its cells can be found without hovering.
   const headLabel = (col: DataTableColumn) =>
@@ -638,7 +701,7 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
       <TableHeader>
         <TableRow className="h-10 hover:[--row-wash:transparent]">
           {selectable ? (
-            <TableHead data-slot="data-table-select" className={cn("sticky top-0 z-[2] w-12 pr-0", edge)}>
+            <TableHead data-slot="data-table-select" style={pinned ? { left: leftOf("select") } : undefined} className={cn("sticky top-0 z-[2] w-12 pr-0", pinned && "left-0 z-[4]", edge)}>
               <span className="flex items-center">
                 <CheckboxBox
                   checked={allOn ? true : someOn ? "indeterminate" : false}
@@ -649,20 +712,28 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
               </span>
             </TableHead>
           ) : null}
+          {expandable ? (
+            <TableHead data-slot="data-table-expand-head" style={pinned ? { left: leftOf("expand") } : undefined} className={cn("sticky top-0 z-[2] w-10 min-w-10 max-w-10 px-0 first:pl-2", pinned && "z-[4]")}>
+              <span className="sr-only">Details</span>
+            </TableHead>
+          ) : null}
           {cols.map((col) => {
             const type = typeOf(col)
             const end = alignOf(col) === "end"
             const sorted = current?.key === col.key ? current.direction : undefined
             const sticky = type === "actions"
+            const pin = pinned && col.key === firstData
             return (
               <TableHead
                 key={col.key}
                 scope="col"
                 aria-sort={sorted}
                 data-slot="data-table-head"
-                style={{ width: length(col.width), maxWidth: length(col.maxWidth) }}
+                style={{ width: length(col.width), maxWidth: length(col.maxWidth), ...(pin ? { left: leftOf("first") } : null) }}
                 className={cn(
                   "sticky top-0 z-[2]",
+                  pin && "z-[4]",
+                  pin && scrolls.x && "border-r",
                   edge,
                   end && "text-right",
                   sorted && "text-text-strong",
@@ -709,6 +780,7 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
                     <Skeleton width={18} height={18} />
                   </TableCell>
                 ) : null}
+                {expandable ? <TableCell className="w-10 px-0 first:pl-2" /> : null}
                 {cols.map((col, j) => {
                   const end = alignOf(col) === "end"
                   const widths = end ? [56, 72, 48, 64] : [128, 96, 112, 80]
@@ -723,9 +795,10 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
           : view === "rows"
             ? shown.map(({ row, key, name }) => {
                 const on = chosen.includes(key)
+                const open = expandable && opened.includes(key)
                 return (
+                  <React.Fragment key={key}>
                   <TableRow
-                    key={key}
                     data-state={on ? "selected" : undefined}
                     data-key={key}
                     onClick={onRowPress}
@@ -734,7 +807,8 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
                     {selectable ? (
                       <TableCell
                         data-slot="data-table-select"
-                        className={cn("w-12 pr-0", edge)}
+                        style={pinned ? { left: leftOf("select") } : undefined}
+                        className={cn("w-12 pr-0", pinned && pinBody, pinned && !expandable && scrolls.x && "border-r", edge)}
                         onPointerDown={(event) => { shift.current = event.shiftKey }}
                         // The whole cell is the checkbox's target, so a press beside the box never opens the row.
                         onClick={(event) => {
@@ -745,18 +819,26 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
                         <span className="flex items-center">{rowBox(key, name)}</span>
                       </TableCell>
                     ) : null}
+                    {expandable ? (
+                      <TableCell data-slot="data-table-expand-cell" style={pinned ? { left: leftOf("expand") } : undefined} className={cn("w-10 min-w-10 max-w-10 px-0 first:pl-2", pinned && pinBody)}>
+                        <span className="flex items-center justify-center">{expander(key, name)}</span>
+                      </TableCell>
+                    ) : null}
                     {cols.map((col) => {
                       const type = typeOf(col)
                       const end = alignOf(col) === "end"
                       const sticky = type === "actions"
+                      const pin = pinned && col.key === firstData
                       return (
                         <TableCell
                           key={col.key}
                           data-slot="data-table-cell"
                           data-type={type}
-                          style={col.maxWidth !== undefined ? { maxWidth: length(col.maxWidth) } : undefined}
+                          style={{ ...(col.maxWidth !== undefined ? { maxWidth: length(col.maxWidth) } : null), ...(pin ? { left: leftOf("first") } : null) }}
                           className={cn(
                             edge,
+                            pin && pinBody,
+                            pin && scrolls.x && "border-r",
                             end && "text-right",
                             openable && col.key === nameKey && "pointer-coarse:relative",
                             (col.wrap || col.maxWidth !== undefined) && "whitespace-normal",
@@ -771,6 +853,17 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
                       )
                     })}
                   </TableRow>
+                  {open ? (
+                    <TableRow data-slot="data-table-detail" id={detailId(key)} className="h-auto hover:[--row-wash:transparent]">
+                      <TableCell colSpan={colCount} className="p-0 whitespace-normal first:pl-0 last:pr-0">
+                        {/* Held at the left and as wide as the scroll box, so a wide table's panel is read without scrolling. */}
+                        <div data-slot="data-table-detail-panel" className="sticky left-0 box-border bg-surface-subtle px-4 py-4" style={{ width: scrolls.w || undefined, maxWidth: "100%" }}>
+                          {renderDetail?.(row)}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ) : null}
+                  </React.Fragment>
                 )
               })
             : (
@@ -786,6 +879,7 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
         <tfoot data-slot="data-table-totals">
           <TableRow className={cn(rowHeight, "hover:[--row-wash:transparent]")}>
             {selectable ? <TableCell className={cn("border-t border-b-0", edge)} /> : null}
+            {expandable ? <TableCell className="w-10 border-t border-b-0 px-0" /> : null}
             {cols.map((col) => (
               <TableCell
                 key={col.key}
@@ -833,28 +927,36 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
                 .filter(Boolean)
               if (namingSub) words.unshift(namingSub)
               const badges = phone.badge.map((col) => badgeOf(row[col.key])).filter((b): b is ListRowBadge => b !== null)
-              const primary = phone.primary ? cellContent(phone.primary, row, name) : null
+              const primaries = phone.primaries.map((col) => <React.Fragment key={col.key}>{cellContent(col, row, name)}</React.Fragment>)
               const menu = phone.actions ? <Menu label={`More actions for ${name}`} items={menuFor(phone.actions, row)} align="end" /> : null
+              const toggle = expandable ? expander(key, name) : null
+              const parts = [...primaries, toggle, menu].filter(Boolean)
+              const open = expandable && opened.includes(key)
               return (
+                <React.Fragment key={key}>
                 <ListRow
-                  key={key}
                   data-key={key}
                   title={name}
                   meta={words.length ? words.join(" · ") : undefined}
                   badges={badges.length ? badges : undefined}
                   leading={selectable ? rowBox(key, name) : undefined}
                   action={
-                    primary && menu ? (
+                    parts.length > 1 ? (
                       <span data-slot="data-table-phone-actions" className="flex items-center gap-2">
-                        {primary}
-                        {menu}
+                        {parts}
                       </span>
-                    ) : (primary ?? menu ?? undefined)
+                    ) : (parts[0] ?? undefined)
                   }
                   href={rowHref?.(row)}
                   onClick={!rowHref && onRowClick ? () => onRowClick(row) : undefined}
                   className={chosen.includes(key) ? "bg-selected hover:bg-selected-strong" : undefined}
                 />
+                {open ? (
+                  <li data-slot="data-table-detail" id={detailId(key)} className={cn("border-t border-line bg-surface-subtle py-3", nested ? "px-6" : "px-4")}>
+                    {renderDetail?.(row)}
+                  </li>
+                ) : null}
+                </React.Fragment>
               )
             })
           : null}

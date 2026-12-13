@@ -3540,6 +3540,100 @@
     "file": "skills/product-system/references/07-starter.md",
     "heading": "5. Pitfalls"
    }
+  },
+  {
+   "id": "L191",
+   "broke": "A LineChart or BarChart could not mark an outage, provisional days or an event: pages drew the shading and the labels over the chart by hand, where it moved with nothing and said nothing to a screen reader. Both now take bands and markers by the data's own labels, each written on the chart, named in the hidden table and in each point's announcement, and kept legible with a dashed edge in forced colours.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "BarChart",
+     "name": "A band is shaded over the categories it names, edged and written above the plot, and a marker is a line and a diamond with its words: neither rests on colour"
+    },
+    {
+     "kind": "check",
+     "component": "BarChart",
+     "name": "In forced colours a band keeps its dashed edges and its words and a marker its line, with no tint to lean on"
+    },
+    {
+     "kind": "check",
+     "component": "BarChart",
+     "name": "At 390px every note's words sit inside the chart and clear of each other, and notes the data does not have draw nothing, with no NaN"
+    },
+    {
+     "kind": "check",
+     "component": "LineChart",
+     "name": "A band is shaded between the points it names, edged and written above the plot, a band on one point is a step wide, and a marker is a line and a diamond with its words"
+    },
+    {
+     "kind": "check",
+     "component": "LineChart",
+     "name": "In a narrow line chart every note's words sit inside the chart and clear of each other"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L192",
+   "broke": "A chart could not show an amount as bars and a rate as a line over them: pages stacked two charts or drew the line by hand. A BarChart series can now be a line (kind), on a second right-hand axis with its own scale and number style (axis, format), told from the bars by its swatch and a legend that says (right axis), and exact in the tooltip and the table.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "BarChart",
+     "name": "Bars with a line on a second axis: told apart by more than colour, the right axis named and formatted for its series, every value exact in the tooltip and the table"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L193",
+   "broke": "The bars of a BarChart could not be chosen, so a page that opens a record or filters on a bar put its own buttons beside the chart. onBarActivate now makes them choosable from the keyboard (Enter or Space on the bar the arrow keys are on) and by click, keeps the plot one tab stop, and says so in the chart's description.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "BarChart",
+     "name": "With onBarActivate, Enter or Space chooses the bar the arrow keys are on, a click chooses the bar it lands on, and the chart says so; without it nothing is pressable"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L194",
+   "broke": "A wide DataTable lost its first column as it scrolled, its rows could not open a panel of detail, and under 640px only the first of a row's action columns survived, so a row action could not be reached on a phone. pinFirstColumn pins it over an opaque ground under hover and selection, renderDetail adds an expander with aria-expanded keyed by row, and every phone: action column keeps its button beside the expander and the menu.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "DataTable",
+     "name": "A pinned first column holds the left edge as the table scrolls sideways, with an opaque ground under hover and selection, above the head's other cells"
+    },
+    {
+     "kind": "check",
+     "component": "DataTable",
+     "name": "An expander opens a row's panel under it: named for the row, aria-expanded and aria-controls, keyed by the row so a sort keeps it, spanning the table, and not opening the row"
+    },
+    {
+     "kind": "check",
+     "component": "DataTable",
+     "name": "Under 640px the expander and every row action stay on the row, at a touch target, and the panel sits under it"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
   }
  ]
 }

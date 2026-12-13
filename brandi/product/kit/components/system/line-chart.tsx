@@ -16,10 +16,14 @@ import {
   holdsZero,
   halo,
   labelText,
+  noteLane,
   niceScale,
+  noteLaneCount,
   paintFill,
   paintStroke,
   paintWash,
+  placeNotes,
+  resolveNotes,
   spreadLabels,
   thinLabels,
   tickLabels,
@@ -32,6 +36,8 @@ import {
   zeroLine,
   type ChartDatum,
   type ChartLabels,
+  type ChartBand,
+  type ChartMarker,
   type ChartSeries,
   type ChartState,
   type ChartPaint,
@@ -67,6 +73,10 @@ export interface LineChartProps extends Omit<React.ComponentPropsWithoutRef<"div
   axisFormat?: NumberStyle
   /** The hidden table's first column heading. */
   labelHeading?: string
+  /** Stretches of the x axis to shade, by the data's own labels: an outage, provisional days. Each is named on the chart, in the hidden table and in each point's announcement. */
+  bands?: ChartBand[]
+  /** Events or points on the x axis, by the data's own labels, each named the same way. With `value` the point itself is marked. */
+  markers?: ChartMarker[]
 }
 
 const TOP = 10
@@ -91,15 +101,18 @@ function layout(
   area: boolean,
   measure: (text: string) => number,
   axisFormat: NumberStyle,
-  format: NumberStyle
+  format: NumberStyle,
+  top: number,
+  notes: ReturnType<typeof resolveNotes>,
+  lanes: number
 ) {
   const n = categories.length
   const domain = tracks.flatMap((t) => t.values.filter((v): v is number => v !== null))
-  const plotH = Math.max(48, height - TOP - AXIS)
+  const plotH = Math.max(48, height - top - AXIS)
   const scale = niceScale(domain, plotH, holdsZero(domain, area))
   const tickText = tickLabels(scale.ticks, axisFormat, format)
   const gutter = Math.ceil(Math.max(16, ...tickText.map(measure))) + 8
-  const y = (v: number) => TOP + ((scale.hi - v) / (scale.hi - scale.lo)) * plotH
+  const y = (v: number) => top + ((scale.hi - v) / (scale.hi - scale.lo)) * plotH
 
   // Two to four lines are named at their ends, down to 280px wide, while the plot keeps most of the width.
   const named = labels !== "none" && (labels === "end" ? tracks.length >= 1 : tracks.length >= 2 && tracks.length <= 4)
@@ -149,7 +162,7 @@ function layout(
     const i = lastOf(t)
     return { key: t.key, paint: t.paint, compare: t.compare, label: t.label, i, x: i >= 0 ? x(i) : 0, y: i >= 0 ? y(t.values[i] as number) : 0 }
   }).filter((e) => e.i >= 0)
-  const placed = direct ? spreadLabels(ends.map((e) => e.y), 16, TOP, TOP + plotH) : []
+  const placed = direct ? spreadLabels(ends.map((e) => e.y), 16, top, top + plotH) : []
   const tags = direct
     ? ends.map((e, k) => {
         const lx = gutter + plotW + END + 6
@@ -167,7 +180,17 @@ function layout(
   const xLabels = thinLabels(middles, widths, true).map((i) => ({ i, anchor: anchors[i], x: anchors[i] === "end" ? width : centres[i] }))
 
   const step = n > 1 ? plotW / (n - 1) : plotW
+  // Bands and markers where the data's labels are, with their words in the lanes above the plot. A band on one point is a step wide.
+  const clampX = (v: number) => Math.max(gutter, Math.min(gutter + plotW, v))
+  const bandPx = notes.bands.map((b) => ({ x0: clampX(b.i0 === b.i1 ? x(b.i0) - step / 2 : x(b.i0)), x1: clampX(b.i0 === b.i1 ? x(b.i1) + step / 2 : x(b.i1)), label: b.label }))
+  const markerPx = notes.markers.map((m) => ({ x: x(m.i), label: m.label, cy: m.value === null ? null : Math.max(top, Math.min(top + plotH, y(m.value))) }))
+  const where = placeNotes([...bandPx.map((b) => ({ x0: b.x0 + 4, x1: b.x1, label: b.label })), ...markerPx.map((m) => ({ x0: m.x + 8, x1: m.x, label: m.label }))], measure, gutter, gutter + plotW, lanes)
+  const placedBands = bandPx.map((b, k) => ({ ...b, text: where[k].text, tx: where[k].x, lane: where[k].lane }))
+  const placedMarkers = markerPx.map((m, k) => ({ ...m, text: where[bandPx.length + k].text, tx: where[bandPx.length + k].x, lane: where[bandPx.length + k].lane }))
   return {
+    top,
+    bands: placedBands,
+    markerNotes: placedMarkers,
     gutter,
     plotW,
     plotH,
@@ -200,6 +223,8 @@ export const LineChart = React.forwardRef<HTMLDivElement, LineChartProps>(functi
     format = "number",
     axisFormat,
     labelHeading = "Period",
+    bands,
+    markers,
     className,
     ...rest
   },
@@ -218,6 +243,9 @@ export const LineChart = React.forwardRef<HTMLDivElement, LineChartProps>(functi
   const view: ChartState = state === "ready" && !hasData ? "empty" : state
   const announce = useArrived(view === "error")
   const style = axisFormat ?? axisStyleFor(format)
+  const notes = React.useMemo(() => resolveNotes(categories, bands, markers), [categories.join("\u0000"), bands, markers])
+  const lanes = notes.any ? noteLaneCount([...notes.bands.map((b) => b.label), ...notes.markers.map((m) => m.label)], measure, Math.max(0, width - 56)) : 0
+  const top = TOP + lanes * noteLane
 
   const points = usePoints(data.length, (i) =>
     describePoint(
@@ -226,13 +254,13 @@ export const LineChart = React.forwardRef<HTMLDivElement, LineChartProps>(functi
       i,
       data.length,
       single
-    )
+    ) + (notes.words(i).length ? ` ${notes.words(i).join(", ")}.` : "")
   )
 
   const geo = React.useMemo(
-    () => (view === "ready" ? layout(tracks, categories, width, height, labels, area, measure, style, format) : null),
+    () => (view === "ready" ? layout(tracks, categories, width, height, labels, area, measure, style, format, top, notes, lanes) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [view, tracks, data, width, height, labels, area, measure, style, format]
+    [view, tracks, data, width, height, labels, area, measure, style, format, top, notes, lanes]
   )
 
   // A point past the end of new data is no point at all.
@@ -303,14 +331,15 @@ export const LineChart = React.forwardRef<HTMLDivElement, LineChartProps>(functi
                     shapeRendering="crispEdges"
                   />
                 ) : null}
+                <chart.Notes layer="back" bands={geo.bands} markers={[]} top={geo.top - lanes * noteLane} plotTop={geo.top} plotBottom={geo.top + geo.plotH} />
                 {geo.lines.flatMap((l) => l.wash.map((d, k) => <path key={`${l.key}-wash-${k}`} data-slot="chart-area" d={d} className={paintWash[l.paint]} />))}
                 {active !== null ? (
                   <line
                     data-slot="chart-active"
                     x1={Math.round(geo.x(active)) + 0.5}
                     x2={Math.round(geo.x(active)) + 0.5}
-                    y1={TOP}
-                    y2={TOP + geo.plotH}
+                    y1={geo.top}
+                    y2={geo.top + geo.plotH}
                     className="stroke-line-control forced-colors:stroke-[Highlight]"
                     shapeRendering="crispEdges"
                   />
@@ -356,8 +385,9 @@ export const LineChart = React.forwardRef<HTMLDivElement, LineChartProps>(functi
                       )
                     )
                   : null}
+                <chart.Notes layer="front" bands={geo.bands} markers={geo.markerNotes} top={geo.top - lanes * noteLane} plotTop={geo.top} plotBottom={geo.top + geo.plotH} />
                 {geo.xLabels.map((l) => (
-                  <text key={l.i} data-slot="chart-axis-label" x={l.x} y={TOP + geo.plotH + 7} dy="0.71em" textAnchor={l.anchor} className={axisText}>
+                  <text key={l.i} data-slot="chart-axis-label" x={l.x} y={geo.top + geo.plotH + 7} dy="0.71em" textAnchor={l.anchor} className={axisText}>
                     {categories[l.i]}
                   </text>
                 ))}
@@ -374,10 +404,10 @@ export const LineChart = React.forwardRef<HTMLDivElement, LineChartProps>(functi
                 <chart.Tooltip
                   from={geo.x(active)}
                   to={geo.x(active)}
-                  top={TOP}
+                  top={geo.top}
                   left={geo.gutter}
                   right={geo.gutter + geo.plotW}
-                  title={categories[active]}
+                  title={notes.words(active).length ? `${categories[active]} · ${notes.words(active).join(", ")}` : categories[active]}
                   single={single}
                   rows={tracks.map((t) => ({
                     key: t.key,
@@ -398,7 +428,10 @@ export const LineChart = React.forwardRef<HTMLDivElement, LineChartProps>(functi
             caption={text.caption}
             labelHeading={labelHeading}
             labels={categories}
-            columns={tracks.map((t) => ({ key: t.key, label: t.label, cells: t.values.map((v) => exact(v, format)) }))}
+            columns={[
+              ...tracks.map((t) => ({ key: t.key, label: t.label, cells: t.values.map((v) => exact(v, format)) })),
+              ...(notes.any ? [{ key: "notes", label: "Note", cells: categories.map((_, i) => notes.words(i).join(", ")) }] : []),
+            ]}
           />
         </>
       )}
