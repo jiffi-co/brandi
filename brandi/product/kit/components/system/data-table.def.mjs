@@ -150,6 +150,7 @@ export default {
     { name: "maxHeight", type: "number | string", doc: "The rows scroll under a head that sticks. px, or any CSS length." },
     { name: "footer", type: "ReactNode", doc: "Under the rows, on the subtle surface: put Pagination here." },
     { name: "cue", type: "boolean", default: "false", doc: "A table that scrolls sideways fades its right edge, so the columns beyond it are seen to exist." },
+    { name: "wrapHeaders", type: "boolean", default: "false", doc: "Column heads take as many lines as their words need, aligned as the column is, and the head row grows with them: a table of many narrow money columns need not scroll sideways, and no head is cut. A column with a maxWidth wraps its head without asking, since its cells already wrap. Off by default: a head is one line." },
     { name: "pinFirstColumn", type: "boolean", default: "false", doc: "Pins the first column while a wide table scrolls sideways: the naming column, after the checkbox and the expander when there are any. Its cells keep the row's wash (hover, selected) over an opaque surface, so scrolled cells never show through, and a hairline marks its edge once the table scrolls. Under 640px the table is a list and there is nothing to pin." },
     { name: "emphasisRowKey", type: "string", doc: "The key of one row the others are read against (Today, in a Bear, Today, Bull table): a quiet tint on the surface-subtle ground, and a flag before its name that reads Reference row, so it is told by more than colour. Under 640px a badge says it." },
     { name: "emphasisLabel", type: "string", default: '"Reference row"', doc: "What the emphasised row is called, for its flag and its badge." },
@@ -238,7 +239,7 @@ export default {
       "Up and Down between a list and its detail is still left to the page, as the reference left it.",
     ],
   },
-  frame: { width: 960, height: 6400 },
+  frame: { width: 960, height: 7600 },
   state: { opened: "", reminded: "", retried: 0, expanded: "" },
   logic: `openedLine: self.state.opened ? "Opened " + self.state.opened + "." : "No invoice open.",
 openInvoice: (row) => self.setState({ opened: (row.client && row.client.title) || String(row.id) }),
@@ -356,6 +357,28 @@ retriedLine: self.state.retried ? "Tried again " + self.state.retried + (self.st
       width: 660,
       markup: `<x-import component-from-global-scope="NS.DataTable" caption="Pinned subscriptions" columns="{{wideColumns}}" rows="{{wide}}" selectable="{{yes}}" default-selected="{{pinSelected}}" pin-first-column="{{yes}}"></x-import>`,
       vals: { wideColumns, wide, yes: true, pinSelected: ["w2"] },
+    },
+    {
+      id: "wrapped-heads",
+      title: "Eight narrow money columns, heads wrapped rather than cut",
+      layout: "block",
+      width: 900,
+      markup: `<x-import component-from-global-scope="NS.DataTable" caption="Unit economics" columns="{{moneyColumns}}" rows="{{moneyRows}}" wrap-headers="{{yes}}"></x-import>
+<div style="margin-top: 24px;"><x-import component-from-global-scope="NS.DataTable" caption="Unit economics, one-line heads" columns="{{moneyColumnsPlain}}" rows="{{moneyRows}}"></x-import></div>`,
+      vals: {
+        moneyColumns: [
+          { key: "month", label: "Month", type: "strong" },
+          ...["Cost per new customer", "Revenue per active account", "Average contract value", "Marketing spend", "Sales and onboarding cost", "Gross profit per customer", "Net revenue retention value"].map((label, i) => ({ key: `m${i}`, label, type: "currency", sortable: i === 0, width: 104 })),
+        ],
+        moneyColumnsPlain: [
+          { key: "month", label: "Month", type: "strong" },
+          { key: "m0", label: "Cost per new customer", type: "currency" },
+        ],
+        moneyRows: [
+          { id: "jan", month: "Jan", m0: 412, m1: 1860, m2: 9200, m3: 14300, m4: 6120, m5: 2210, m6: 15800 },
+          { id: "feb", month: "Feb", m0: 398, m1: 1910, m2: 9400, m3: 15100, m4: 6050, m5: 2290, m6: 16200 },
+        ],
+      },
     },
     {
       id: "scenarios",
@@ -660,6 +683,32 @@ retriedLine: self.state.retried ? "Tried again " + self.state.retried + (self.st
         const selected = await worst("1044")
         expect.atLeast(Number(open.ratio.toFixed(2)), 4.5, `the open row's "${open.text}"`)
         expect.atLeast(Number(selected.ratio.toFixed(2)), 4.5, `the selected row's "${selected.text}"`)
+      },
+    },
+    {
+      name: "With wrapHeaders a head takes the lines its words need, aligned as its column is, never cut, with the head row growing and the table staying within its box; without it a head stays one line",
+      example: "wrapped-heads",
+      async run({ scope, expect }) {
+        const [wrapped, plain] = await scope.locator('[data-slot="data-table"]').all()
+        const heads = await wrapped.locator('thead [data-slot="data-table-head"]').evaluateAll((els) =>
+          els.map((el) => {
+            const label = el.querySelector("[data-slot=data-table-sort]") ?? el.firstElementChild
+            const lineH = parseFloat(getComputedStyle(label).lineHeight) || 16
+            return { text: el.textContent.trim(), cut: el.scrollWidth > el.clientWidth + 1, lines: Math.round(label.getBoundingClientRect().height / lineH), align: getComputedStyle(el).textAlign, ws: getComputedStyle(el).whiteSpace, h: el.getBoundingClientRect().height }
+          })
+        )
+        for (const h of heads) expect(!h.cut, `"${h.text}" is not cut`)
+        const long = heads.filter((h) => h.text.length > 20)
+        expect(long.length >= 5 && long.every((h) => h.lines >= 2), `the long heads take more than one line (${long.map((h) => h.lines).join(",")})`)
+        expect(long.every((h) => h.align === "right"), "a money column's head is right-aligned")
+        expect(heads[0].align === "left" || heads[0].align === "start", "a text column's head is left-aligned")
+        expect(heads.every((h) => h.ws === "normal"), "the head's white space allows a wrap")
+        const rowH = await wrapped.locator("thead tr").evaluate((el) => el.getBoundingClientRect().height)
+        expect(rowH > 40, `the head row grew (${rowH})`)
+        const box = await wrapped.locator('[data-slot="data-table-wide"]').boundingBox()
+        const table = await wrapped.locator("table").boundingBox()
+        expect(table.width <= box.width + 1, "eight narrow money columns fit without scrolling sideways")
+        expect.equal(await plain.locator('thead [data-slot="data-table-head"]').first().evaluate((el) => getComputedStyle(el).whiteSpace), "nowrap", "without it a head is one line")
       },
     },
     {

@@ -594,6 +594,9 @@ Each is a rule, then the cause that taught it. All of them come from the last bu
 - **Mark an outage or an event on the chart, by label.** `bands` shade a stretch and `markers` mark a point of a LineChart or
   BarChart, each by the data's own labels and each written on the chart, in the hidden table's Note column and in the point's
   announcement. The shading is not what says it: a dashed edge and the words stay in forced colours.
+- **Wrap a DataTable's heads instead of cutting them.** `wrapHeaders` (or any column with a `maxWidth`) lets a head take the lines its
+  words need, aligned as the column is, so eight narrow money columns fit without scrolling sideways.
+- **Show a Progress marker's label with `showTarget`**, not as text beside the bar: it sits under the marker and stays inside the bar.
 - **Say which dollar.** product.json's `currencyDisplay` (`symbol` by default, `narrowSymbol`, `code`, or `regional` for A$ and US$)
   sets how every currency figure is written, and a LineChart or BarChart takes `currency` and `currencyDisplay` of its own, so an
   AUD business can chart US costs as US$ on the axes, the tooltip, the announcement and the hidden table alike.

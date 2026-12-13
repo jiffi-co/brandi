@@ -188,6 +188,12 @@ export interface DataTableProps extends Omit<React.HTMLAttributes<HTMLDivElement
   defaultExpanded?: string[]
   /** Called with the keys open after a row opens or closes. */
   onExpandedChange?: (keys: string[]) => void
+  /**
+   * Column heads take as many lines as their words need, aligned as the column is, and the head row grows with them: a table of many
+   * narrow money columns need not scroll sideways, and no head is cut. A column with a `maxWidth` wraps its head without asking, since
+   * its cells already wrap. Off by default: a head is one line.
+   */
+  wrapHeaders?: boolean
   /** A totals row under the rows, in their columns: plain data, like a row. Never sorted or selected, and a cell it leaves out stays blank. */
   totals?: DataTableRow
   /** A Toolbar above the table, told how many rows are selected. */
@@ -319,6 +325,7 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
     footer,
     cue = false,
     pinFirstColumn = false,
+    wrapHeaders = false,
     emphasisRowKey,
     emphasisLabel = "Reference row",
     renderDetail,
@@ -702,7 +709,7 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
         tabIndex: scrollable ? 0 : undefined,
         "data-scrolls": scrollable ? (scrolls.x ? "x" : "y") : undefined,
         // The head is 40px: scrolling to a focused row leaves it clear of the head, so sticking never hides focus.
-        className: cn("overflow-auto scroll-pt-10 focus-visible:outline-offset-[-2px]", box && "rounded-t-[calc(var(--radius-md)-1px)]", box && !footed && "rounded-b-[calc(var(--radius-md)-1px)]"),
+        className: cn("overflow-auto focus-visible:outline-offset-[-2px]", wrapHeaders || cols.some((c) => c.maxWidth !== undefined) ? "scroll-pt-16" : "scroll-pt-10", box && "rounded-t-[calc(var(--radius-md)-1px)]", box && !footed && "rounded-b-[calc(var(--radius-md)-1px)]"),
         style: maxHeight !== undefined ? { maxHeight: length(maxHeight) } : undefined,
       } as React.HTMLAttributes<HTMLDivElement>}
     >
@@ -732,6 +739,7 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
             const sorted = current?.key === col.key ? current.direction : undefined
             const sticky = type === "actions"
             const pin = pinned && col.key === firstData
+            const wraps = wrapHeaders || col.maxWidth !== undefined
             return (
               <TableHead
                 key={col.key}
@@ -743,6 +751,7 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
                   "sticky top-0 z-[2]",
                   pin && "z-[4]",
                   pin && scrolls.x && "border-r",
+                  wraps && "h-auto min-h-10 py-2 leading-tight whitespace-normal text-balance",
                   edge,
                   end && "text-right",
                   sorted && "text-text-strong",
@@ -761,7 +770,9 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
                       // Top-aligned, so a head whose icon leads still sits on the same line as the plain heads.
                       "-mx-1 inline-flex items-center gap-1 rounded-xs px-1 align-top uppercase hover:text-text-strong focus-visible:outline-offset-0",
                       stretch,
-                      end && "flex-row-reverse"
+                      end && "flex-row-reverse",
+                      wraps && "text-balance",
+                      wraps && (end ? "text-right" : "text-left")
                     )}
                   >
                     {headLabel(col)}

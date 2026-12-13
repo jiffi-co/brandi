@@ -3713,6 +3713,38 @@
     "file": "skills/product-system/references/07-starter.md",
     "heading": "5. Pitfalls"
    }
+  },
+  {
+   "id": "L199",
+   "broke": "A DataTable head could not wrap, so a table of many narrow money columns scrolled sideways at 1440 or had its heads cut when a page capped the widths. wrapHeaders (and any column with a maxWidth) lets a head take the lines its words need, aligned as its column is, with the head row growing and no head cut; without either a head stays one line.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "DataTable",
+     "name": "With wrapHeaders a head takes the lines its words need, aligned as its column is, never cut, with the head row growing and the table staying within its box; without it a head stays one line"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L200",
+   "broke": "A Progress marker's label was for screen readers only, so a page that wanted \"Ceiling $12,000\" visible wrote app text beside the bar, positioned by hand. showTarget writes the label under the marker, centred or starting or ending at it by where it is, wrapping inside 60% of the bar so it stays in its box at any width, and as the target's one description.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "Progress",
+     "name": "A shown target label sits under the marker, centred, starting or ending at it by where it is, inside the bar's box at any width, and is the target's one description"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
   }
  ]
 }
