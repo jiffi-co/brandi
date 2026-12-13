@@ -57,6 +57,12 @@ export interface BoardProps {
   /** Opens a card that has no href. */
   onOpen?: (id: string) => void
   /**
+   * Whether a card can be reordered within its column. `false` for a board whose order is not saved (a pipeline sorted by the server): there is no
+   * Move up or Move down, a drop in the card's own column is ignored (the card stays, and nothing is announced), and the drag shows no insertion line
+   * there. Moving between columns is unaffected. `true` by default.
+   */
+  reorder?: boolean
+  /**
    * Whether a column takes a card: `true` or nothing to allow, `false` to refuse, or a string to refuse with a reason. A column that
    * refuses is left out of the card's Move menu, cannot be dropped on (a card let go there stays where it was), and while a card is
    * dragged it is dimmed with a not-allowed cursor, and the reason is announced when the card is over it and when it is let go. A move
@@ -116,7 +122,7 @@ const OUTSIDE_PX = 32
  * keyboard and single-pointer path), or by dragging, and every move is announced.
  */
 export const Board = React.forwardRef<HTMLDivElement, BoardProps>(function Board(
-  { columns, cards, label, onMove, onOpen, canDrop, noun, loading = false, error, empty = "Nothing here yet", className },
+  { columns, cards, label, onMove, onOpen, canDrop, reorder = true, noun, loading = false, error, empty = "Nothing here yet", className },
   ref
 ) {
   const Link = useLink() as React.ElementType
@@ -286,7 +292,8 @@ export const Board = React.forwardRef<HTMLDivElement, BoardProps>(function Board
       const hit = hitTest(d.lastX, d.lastY, id) ?? origin
       const col = stages.find((c) => c.id === hit.column)
       const refusal = col && hit.column !== origin.column ? accepts(byId.get(id), col, origin.column) : { ok: true, reason: "" }
-      const target = refusal.ok ? hit : origin
+      // With no reordering, a place in the card's own column is no place at all: it stays where it was.
+      const target = !refusal.ok || (reorder === false && hit.column === origin.column) ? origin : hit
       const refused = refusal.ok ? null : hit.column
       if (target.column !== d.target.column || target.index !== d.target.index || refused !== d.refused) {
         if (refused && refused !== d.refused) say(refusal.reason)
@@ -437,7 +444,9 @@ export const Board = React.forwardRef<HTMLDivElement, BoardProps>(function Board
           const inColumn = (order[col.id] ?? []).filter((id) => byId.has(id))
           const titleId = `${ids}-col-${colIndex}`
           const count = inColumn.length
-          const target = drag?.target.column === col.id ? drag.target : null
+          // With no reordering the card's own column shows no insertion line, and is no drop target.
+          const sameColumn = Boolean(drag) && columnOf(drag?.id ?? "") === col.id
+          const target = drag?.target.column === col.id && !(reorder === false && sameColumn) ? drag.target : null
           // While a card is dragged, a column that will not take it says so: dimmed, a not-allowed cursor, and its reason read when the card is over it.
           const dragged = drag ? byId.get(drag.id) : undefined
           const refuses = drag && dragged ? !accepts(dragged, col, columnOf(drag.id)).ok : false
@@ -506,9 +515,9 @@ export const Board = React.forwardRef<HTMLDivElement, BoardProps>(function Board
                         icon: stages.indexOf(c) < colIndex ? "ArrowLeft" : "ArrowRight",
                         onSelect: () => commit(id, { column: c.id, index: 0 }, "menu"),
                       }))
-                    if (count > 1) items.push("separator")
-                    if (index > 0) items.push({ label: "Move up", icon: "ArrowUp", onSelect: () => commit(id, { column: col.id, index: index - 1 }, "menu") })
-                    if (index < count - 1) items.push({ label: "Move down", icon: "ArrowDown", onSelect: () => commit(id, { column: col.id, index: index + 1 }, "menu") })
+                    if (count > 1 && reorder !== false) items.push("separator")
+                    if (reorder !== false && index > 0) items.push({ label: "Move up", icon: "ArrowUp", onSelect: () => commit(id, { column: col.id, index: index - 1 }, "menu") })
+                    if (reorder !== false && index < count - 1) items.push({ label: "Move down", icon: "ArrowDown", onSelect: () => commit(id, { column: col.id, index: index + 1 }, "menu") })
                     const titleClass = "type-heading-sm text-pretty text-text-strong after:absolute after:inset-0 after:rounded-md"
                     return (
                       <li

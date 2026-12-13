@@ -3872,6 +3872,22 @@
     "file": "skills/product-system/references/07-starter.md",
     "heading": "5. Pitfalls"
    }
+  },
+  {
+   "id": "L208",
+   "broke": "A Board whose column order is not saved (a pipeline the server sorts) still offered Move up and Move down and reordered on a same-column drag, then snapped back when the page refused it. reorder: false removes both from the menu, ignores a drop in the card's own column with nothing announced, and shows no insertion line there; moving between columns is unchanged.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "Board",
+     "name": "With reorder false there is no Move up or Move down, a drop in the card's own column is ignored with nothing announced, no insertion line shows there, and moving between columns still works"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
   }
  ]
 }

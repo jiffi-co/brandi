@@ -594,6 +594,8 @@ Each is a rule, then the cause that taught it. All of them come from the last bu
 - **Mark an outage or an event on the chart, by label.** `bands` shade a stretch and `markers` mark a point of a LineChart or
   BarChart, each by the data's own labels and each written on the chart, in the hidden table's Note column and in the point's
   announcement. The shading is not what says it: a dashed edge and the words stay in forced colours.
+- **Turn a Board's reordering off with `reorder={false}`** when its order is not saved: no Move up or Move down, a same-column drop is
+  ignored (nothing announced), no insertion line in the card's own column. Moving between columns is unchanged.
 - **Say which columns a Board card may go to with `canDrop(card, column)`.** A refusing column is left out of the Move menu and cannot
   be dropped on; while a card is dragged it is dimmed with a not-allowed cursor and its reason (return a string) is announced. The page
   still checks in `onMove`.
