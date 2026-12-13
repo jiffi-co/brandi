@@ -1269,7 +1269,9 @@ One destination on the rail: an icon, a label and an optional count.
 - **States.** The current page takes `rail-selected` with a hairline, and a 3px bar in
   `rail-text-strong` at its start: the fill is a step off the rail, about 1.3:1, so the bar carries
   the state at 3:1 or more. PhoneTabBar marks its current place the same way, with the bar along the
-  top. A count is highlight with `attention` and grey without, and zero shows nothing.
+  top. With `nav.current` "fill" (`02-brand-to-product.md`) there is no bar: the current page takes `rail-current`,
+  solved to 3:1 or more against the rail with its label at 4.5:1 or more on it. A count is highlight with
+  `attention` and grey without, and zero shows nothing.
 - **Behaviour.** The current page carries `aria-current="page"`. Counts are read as words:
   "Approvals, 3 need you" ("1 needs you") with `attention`, and "[Place], 12 waiting on others"
   without.

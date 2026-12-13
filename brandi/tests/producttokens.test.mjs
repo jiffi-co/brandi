@@ -243,6 +243,35 @@ describe("a coloured rail's quiet text", () => {
     }
   });
 
+  test("a filled current item holds 3:1 against the rail, its label holds 4.5:1 on it, and it stands apart from hover, in both themes; the bar leaves the tokens as they were", () => {
+    // The fill is the only mark on the current item once the bar goes (WCAG 1.4.11): selected sat 1.36:1 off a navy rail,
+    // 1.19:1 off hover, with white on both.
+    const results = [];
+    for (const railHex of ['#161537', '#000000', '#102B4B', '#124835', '#5C2B87', '#206E4B', '#F3CA4D', '#E4D6FF', '#7FA88E']) {
+      const roles = { rail: { light: railHex, dark: railHex } };
+      const bar = P.buildProductTokens(system, { roles });
+      for (const theme of ['light', 'dark']) assert.equal(P.resolveColour(bar, 'rail-current', theme), P.resolveColour(bar, 'rail-selected', theme), `${railHex} ${theme}: with the bar, the current item is the selected one`);
+      let fill;
+      try { fill = P.buildProductTokens(system, { roles, navCurrent: 'fill' }); } catch (e) { results.push([railHex, e.message]); assert.match(e.message, /nav\.current "fill".*(light|dark).*cannot hold 3:1 against the rail and 4\.5:1 for its label/, `${railHex}: a rail that cannot reach it is refused by name`); continue; }
+      results.push([railHex, 'ok']);
+      for (const theme of ['light', 'dark']) {
+        const at = (n) => P.resolveColour(fill, n, theme);
+        assert.ok(contrastRatio(at('rail-current'), at('rail')) >= 3, `${railHex} ${theme}: the fill against the rail ${contrastRatio(at('rail-current'), at('rail')).toFixed(2)}`);
+        assert.ok(contrastRatio(at('rail-text-strong'), at('rail-current')) >= 4.5, `${railHex} ${theme}: the label on the fill`);
+        assert.ok(contrastRatio(at('rail-focus'), at('rail-current')) >= 3, `${railHex} ${theme}: the focus ring over the fill`);
+        assert.ok(contrastRatio(at('rail-current'), at('rail-hover')) >= 2, `${railHex} ${theme}: the fill against hover ${contrastRatio(at('rail-current'), at('rail-hover')).toFixed(2)}`);
+      }
+      assert.deepEqual(P.auditProductTokens(fill).fails.filter((f) => f.fg.startsWith('rail') || f.bg === 'rail-current'), [], `${railHex}: the rail's pairs all pass, the fill's included`);
+    }
+    // A 3:1 fill under a 4.5:1 label needs a rail near an end of the range: the fill has to sit between 3:1 above the rail and
+    // 4.5:1 under the label. The dark rails reach it, the mid-tone and light ones are refused by name above.
+    const ok = results.filter(([, r]) => r === 'ok').map(([h]) => h);
+    assert.deepEqual(ok, ['#161537', '#000000', '#102B4B', '#206E4B'], 'the rails that reach it');
+    // An undecided rail is the page's surface: a white one cannot hold a fill 3:1 away that still reads 4.5:1, and says so.
+    assert.throws(() => P.buildProductTokens(system, { navCurrent: 'fill' }), /nav\.current "fill": the light rail #FCFDFC cannot hold 3:1 against the rail and 4\.5:1 for its label/);
+    assert.throws(() => P.buildProductTokens(system, { navCurrent: 'filled' }), /nav\.current "filled" must be "bar" or "fill"/);
+  });
+
   test('a mid-tone rail steps its hovered and selected items away from its words, so the words keep their floor on them', () => {
     // Near neighbours of brand colours runs gave the rail: a mid green, blue, purple and moss under light words, and a
     // sage under dark ones. Stepped lighter under light words, the green's selected item held them at 4.06:1.

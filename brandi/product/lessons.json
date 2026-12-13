@@ -3346,6 +3346,27 @@
     "file": "skills/product-system/references/07-starter.md",
     "heading": "8. Versions"
    }
+  },
+  {
+   "id": "L181",
+   "broke": "The filled current item on a navy rail sat 1.36:1 off the rail and 1.19:1 off a hovered item, with white labels on both, so with the bar gone no mark on the current page reached 3:1 (WCAG 1.4.11) and it differed from hover by a weight step alone. nav.current \"fill\" now takes its own role, rail-current, solved to 3:1 against the rail with the label at 4.5:1 on it in both themes, and a rail that cannot hold both is refused by name.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "test",
+     "file": "tests/producttokens.test.mjs",
+     "name": "a filled current item holds 3:1 against the rail, its label holds 4.5:1 on it, and it stands apart from hover, in both themes; the bar leaves the tokens as they were"
+    },
+    {
+     "kind": "check",
+     "component": "NavItem",
+     "name": "As a fill the current page is 3:1 or more off the rail with its label at 4.5:1 or more on it, and it stands apart from a hovered item, in both themes"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/02-brand-to-product.md",
+    "heading": "Where the decisions live"
+   }
   }
  ]
 }

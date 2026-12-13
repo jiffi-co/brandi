@@ -578,7 +578,7 @@ describe('what lib/product.ts reads off the system', () => {
     assert.match(fill, /navCurrent: "bar" \| "fill"/);
   });
 
-  test('NavItem draws the bar only for "bar": the fill keeps the selected fill, the hairline and a heavier label, and takes the 3px bar away', () => {
+  test('NavItem draws the bar only for "bar": the fill takes rail-current and a heavier label, and the 3px bar goes', () => {
     const src = readFileSync(path.join(KIT, 'components', 'system', 'nav-item.tsx'), 'utf8');
     assert.match(src, /PRODUCT\.navCurrent/, 'the style comes from the system');
     assert.match(src, /currentStyle\?: "bar" \| "fill"/, 'and a board can ask for either');
@@ -586,7 +586,7 @@ describe('what lib/product.ts reads off the system', () => {
     const bar = lines.find((l) => l.includes('before:w-[3px]'));
     assert.match(bar, /^\s*bar && /, 'the 3px bar is drawn only when the style is the bar');
     assert.doesNotMatch(lines.filter((l) => !l.includes('before:w-[3px]')).join('\n'), /before:absolute/, 'and nowhere else');
-    assert.match(src, /fill && "font-semibold!"/, 'the fill carries its state in weight as well as tint');
+    assert.match(src, /fill && "bg-rail-current font-semibold! hover:bg-rail-current"/, 'the fill is its own solved role, and carries its state in weight as well as tint');
   });
 
   test("the generated file is the kit's own, with the product's values in it, so its types are the ones the components compile against", () => {

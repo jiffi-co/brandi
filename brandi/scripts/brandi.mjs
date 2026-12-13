@@ -3180,7 +3180,7 @@ async function cmdProduct(flags, positional) {
       roles: config.roles ?? {},
       displayForTitles: config.displayForTitles ?? true,
       displayCase: config.displayCase ?? null,
-      headingWeight: config.headingWeight ?? null,
+      headingWeight: config.headingWeight ?? null, navCurrent: config.nav?.current ?? 'bar',
       labelFace: config.labelFace ?? null,
       charts: config.charts ?? {},
       brandColours: config.brandColours ?? null,
@@ -3259,7 +3259,7 @@ async function cmdProduct(flags, positional) {
     let tokens;
     try {
       const { system } = await productSource(flags);
-      tokens = buildProductTokens(system, { displayForTitles: config.displayForTitles ?? true, displayCase: config.displayCase ?? null, headingWeight: config.headingWeight ?? null, labelFace: config.labelFace ?? null, charts: config.charts ?? {}, fonts: config.fonts ?? [] });
+      tokens = buildProductTokens(system, { displayForTitles: config.displayForTitles ?? true, displayCase: config.displayCase ?? null, headingWeight: config.headingWeight ?? null, navCurrent: config.nav?.current ?? 'bar', labelFace: config.labelFace ?? null, charts: config.charts ?? {}, fonts: config.fonts ?? [] });
     } catch (e) { return fail(e.message); }
     // BRANDI_GOOGLE_FONTS points both of Google's hosts somewhere else: the tests' fixture server.
     const google = process.env.BRANDI_GOOGLE_FONTS;

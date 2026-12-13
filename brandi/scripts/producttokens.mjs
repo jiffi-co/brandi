@@ -191,6 +191,39 @@ export function solveForContrast(seed, against, min, { margin = MARGIN, mode = '
 }
 
 /**
+ * The fill of the rail's current item when it has no bar to carry the state (nav.current "fill"): the nearest lightness
+ * to the selected step that holds 3:1 against the rail (WCAG 1.4.11) while the label keeps 4.5:1 on it. Looked for
+ * away from the rail in the direction its hover steps (lighter on a dark rail, darker on a light one), then the other
+ * way. Null when neither reaches both.
+ */
+export function solveCurrentFill({ rail, label, seed }) {
+  const c = toOklch(seed);
+  const h = safeHue(toOklch(rail).h);
+  const from = toOklch(rail).L;
+  const at = (L) => oklchToHex(gamutMapOklch({ L, C: c.C, h }));
+  // The floors themselves with a rounding margin of 0.02, not the generator's 0.1: on a dark rail the fill has to sit
+  // between 3:1 above the rail and 4.5:1 under a white label, a window under 0.02 of luminance wide on a rail of
+  // luminance 0.02, and the larger margin closes it.
+  const need = FLOORS['non-text'] + 0.02;
+  const textNeed = FLOORS.text + 0.02;
+  for (const end of from < 0.5 ? [1, 0] : [0, 1]) {
+    if (contrastRatio(at(end), rail) < need) continue;
+    // The quietest fill that clears 3:1: the label only gets worse the further the fill goes, so if it fails here it fails everywhere.
+    let near = from;
+    let far = end;
+    for (let i = 0; i < 40; i += 1) {
+      const mid = (near + far) / 2;
+      if (contrastRatio(at(mid), rail) >= need) far = mid;
+      else near = mid;
+    }
+    const hex = at(far);
+    const read = contrastRatio(label, hex);
+    if (read >= textNeed) return { hex, apart: contrastRatio(hex, rail), read };
+  }
+  return null;
+}
+
+/**
  * Which way a fill's states move, decided once per fill: away from the label's lightness, which keeps or gains
  * contrast, unless the deepest state (selected, STEP.selected) cannot be reached that way with a little room to
  * spare; then towards it. A dark navy cannot get far enough darker to be seen (1.16:1 against black at most), and
@@ -263,7 +296,7 @@ export const SERIES_COUNT = 6;
  */
 export const PRODUCT_ROLES = Object.freeze([
   'canvas', 'surface', 'surface-subtle', 'surface-sunken', 'surface-raised', 'surface-inverse', 'scrim',
-  'rail', 'rail-text', 'rail-text-strong', 'rail-muted', 'rail-hover', 'rail-selected', 'rail-line', 'rail-edge', 'rail-focus',
+  'rail', 'rail-text', 'rail-text-strong', 'rail-muted', 'rail-hover', 'rail-selected', 'rail-current', 'rail-line', 'rail-edge', 'rail-focus',
   'text-strong', 'text', 'text-muted', 'text-subtle', 'text-inverse',
   'link', 'link-hover',
   'line', 'line-strong', 'line-control',
@@ -296,7 +329,7 @@ const hexOf = (c) => (typeof c === 'string' ? c : c?.hex);
  * for primary, brand, highlight, canvas, focus and rail. Anything not decided is
  * derived, and derived values are solved to pass.
  */
-function themeValues(system, mode, roles, ai, brandInk) {
+function themeValues(system, mode, roles, ai, brandInk, navCurrent = 'bar') {
   const light = mode === 'light';
   const N = steps(system.palettes.neutral[mode]);
   const B = steps(system.palettes.brand[mode]);
@@ -308,6 +341,13 @@ function themeValues(system, mode, roles, ai, brandInk) {
   const solve = (role, seed, against, min, mode = 'nearest') => {
     const r = solveForContrast(seed, against, min, { mode });
     if (r.short) notes.push(`${role} (${mode}) cannot reach ${min}:1 against all of its backgrounds; best is ${r.ratio.toFixed(2)}:1.`);
+    return r.hex;
+  };
+
+  // The fill of the current rail item, or the error that says which rail cannot have one.
+  const currentFill = (rail, label, seed) => {
+    const r = solveCurrentFill({ rail, label, seed });
+    if (!r) throw new RangeError(`nav.current "fill": the ${mode} rail ${rail} cannot hold 3:1 against the rail and 4.5:1 for its label ${label} on one fill. Use nav.current "bar", or change the rail.`);
     return r.hex;
   };
 
@@ -460,11 +500,13 @@ function themeValues(system, mode, roles, ai, brandInk) {
     }
     v['rail-hover'] = railStates.hover;
     v['rail-selected'] = railStates.selected;
+    v['rail-current'] = navCurrent === 'fill' ? currentFill(v.rail, words, railStates.selected) : '{rail-selected}';
     v['rail-line'] = railStates.line;
     // The rail's edge against the page. Where the two already stand apart (3:1) its own line will do; where they sit
     // close, the page's hairline, which shows against both. A black rail on a near-black canvas had a 1.06:1 edge.
     v['rail-edge'] = contrastRatio(v.rail, v.canvas) >= FLOORS['non-text'] ? v['rail-line'] : '{line}';
     const railGrounds = [v.rail, v['rail-hover'], v['rail-selected']];
+    const currentGrounds = navCurrent === 'fill' ? [...railGrounds, v['rail-current']] : railGrounds;
     const mutedGrounds = [v.rail, v['rail-hover']];
     // A rail that carries colour takes its words in its own hue, as tints of it: the rail's chroma, held between
     // 0.05 and 0.08 so a vivid rail's tints stay quiet, and raised a step at a time while the solved value still
@@ -487,11 +529,12 @@ function themeValues(system, mode, roles, ai, brandInk) {
     v['rail-muted'] = coloured
       ? tinted('rail-muted', darkRail ? 0.8 : 0.4, mutedGrounds, FLOORS.text, 'floor')
       : solve('rail-muted', mix(v.rail, v['rail-text'], 0.55), mutedGrounds, FLOORS.text, 'floor');
-    v['rail-focus'] = solve('rail-focus', v.highlight, railGrounds, FLOORS['non-text']);
+    v['rail-focus'] = solve('rail-focus', v.highlight, currentGrounds, FLOORS['non-text']);
   } else {
     v.rail = '{surface}';
     v['rail-hover'] = '{hover}';
     v['rail-selected'] = '{selected}';
+    v['rail-current'] = navCurrent === 'fill' ? currentFill(v.surface, v['text-strong'], v.selected) : '{selected}';
     v['rail-line'] = '{line}';
     v['rail-edge'] = '{line}';
     v['rail-text'] = '{text-muted}';
@@ -596,7 +639,8 @@ const USAGE = {
   'rail-text-strong': 'The selected item and the product name on the rail.',
   'rail-muted': 'Group labels and quiet counts on the rail.',
   'rail-hover': 'A hovered rail item.',
-  'rail-selected': 'The current rail item.',
+  'rail-selected': 'The selected rail item: the current page, and the hover-sized step beneath it.',
+  'rail-current': 'The current page on the rail. The selected item with a bar; with nav.current "fill", its own fill, solved to 3:1 against the rail with its label at 4.5:1 on it.',
   'rail-line': 'Dividers on the rail.',
   'rail-edge': 'The rail\'s edge against the page: its own line where the rail stands well apart from the canvas, the page\'s hairline where the two sit close.',
   'rail-focus': 'The focus ring on the rail, which needs its own colour when the rail is dark.',
@@ -641,7 +685,7 @@ const statusUsage = (s) => ({
 });
 
 /** The pairs each token is measured against. */
-function contrastFor(name, { railDecided }) {
+function contrastFor(name, { railDecided, navCurrent = 'bar' }) {
   const textOn = (on, min = FLOORS.text) => [{ on, min, kind: 'text' }];
   const nonText = (on) => [{ on, min: FLOORS['non-text'], kind: 'non-text' }];
   // A state against the colour it changes: not a contrast floor, the least step an eye can see.
@@ -670,9 +714,11 @@ function contrastFor(name, { railDecided }) {
   if (STATUS_FAMILIES.includes(name)) return textOn(['surface', 'surface-subtle', 'canvas', `${name}-surface`]);
   if (/^series-\d+$/.test(name)) return nonText(['surface', 'surface-subtle']);
   if (railDecided) {
-    if (name === 'rail-text' || name === 'rail-text-strong') return textOn(['rail', 'rail-hover', 'rail-selected']);
+    if (name === 'rail-text') return textOn(['rail', 'rail-hover', 'rail-selected']);
+    if (name === 'rail-text-strong') return textOn(['rail', 'rail-hover', 'rail-selected', 'rail-current']);
+    if (name === 'rail-current') return navCurrent === 'fill' ? nonText(['rail']) : step(['rail'], STEP.selected);
     if (name === 'rail-muted') return textOn(['rail', 'rail-hover']);
-    if (name === 'rail-focus') return nonText(['rail', 'rail-hover', 'rail-selected']);
+    if (name === 'rail-focus') return nonText(['rail', 'rail-hover', 'rail-selected', 'rail-current']);
     if (name === 'rail-hover') return step(['rail'], STEP.hover);
     if (name === 'rail-selected') return step(['rail'], STEP.selected);
     if (name === 'rail-line') return step(['rail'], STEP.line);
@@ -1050,7 +1096,8 @@ export function checkDirections(directions, brandHex) {
   });
 }
 
-export function buildProductTokens(system, { name = 'Product system', brandColours: brandColoursIn = null, roles: rolesIn = {}, displayForTitles = true, displayCase = null, charts = {}, source = null, fonts: fontFiles = [], shape = {}, directions = [], motion = null, headingWeight = null, labelFace = null } = {}) {
+export function buildProductTokens(system, { name = 'Product system', brandColours: brandColoursIn = null, roles: rolesIn = {}, displayForTitles = true, displayCase = null, charts = {}, source = null, fonts: fontFiles = [], shape = {}, directions = [], motion = null, headingWeight = null, labelFace = null, navCurrent = 'bar' } = {}) {
+  if (navCurrent !== 'bar' && navCurrent !== 'fill') throw new RangeError(`nav.current ${JSON.stringify(navCurrent)} must be "bar" or "fill"`);
   if (!system?.palettes?.brand || !system?.palettes?.neutral) throw new TypeError('buildProductTokens needs a resolved brandi system');
 
   // Decided values arrive as people write them: "#fff" as often as "#FFFFFF",
@@ -1114,8 +1161,8 @@ export function buildProductTokens(system, { name = 'Product system', brandColou
   const brandInk = darkCandidates.filter((h) => toOklch(h).L < 0.3).sort((a, b) => toOklch(a).L - toOklch(b).L)[0] ?? null;
   // charts.avoid: colours the brand keeps off one theme's grounds (a pink barred from dark, say).
   const avoid = (m) => (charts?.avoid?.[m] ?? []).map(expand).filter(Boolean);
-  const light = themeValues(system, 'light', roles, ai, brandInk);
-  const dark = themeValues(system, 'dark', roles, ai, brandInk);
+  const light = themeValues(system, 'light', roles, ai, brandInk, navCurrent);
+  const dark = themeValues(system, 'dark', roles, ai, brandInk, navCurrent);
   chartSeries(system, { light, dark }, [...avoid('light'), ...avoid('dark')], { lead: (charts?.lead ?? []).map(expand).filter(Boolean), assistantHueAllowed: charts?.assistantHueAllowed === true });
   const railDecided = Boolean(roles.rail?.light || roles.rail?.dark);
   // A tag on a hue the brand keeps off either theme's grounds is never handed out by a name's hash (an avatar's
@@ -1133,7 +1180,7 @@ export function buildProductTokens(system, { name = 'Product system', brandColou
       dark: role === 'chart-track' ? '{surface-sunken}' : dark.values[role],
     },
     usage: usage[role] ?? (/^series-/.test(role) ? 'A chart series, in fixed order. 3:1 on a card.' : /^tag-/.test(role) ? 'A quiet category fill on the matching series hue, for places an outline does not fit (a calendar block, a board card). The Tag component itself is outlined, with the series colour as its dot, so it never looks like a status badge.' : ''),
-    contrast: contrastFor(role, { railDecided }),
+    contrast: contrastFor(role, { railDecided, navCurrent }),
   }));
 
   // Shadows: tinted with the brand's ink in light, where a black shadow over a
@@ -1172,6 +1219,7 @@ export function buildProductTokens(system, { name = 'Product system', brandColou
       source,
       roles: Object.fromEntries(Object.entries(roles).filter(([, val]) => val)),
       avoidTags,
+      navCurrent,
       notes,
     },
     color: {
@@ -1259,7 +1307,7 @@ export function buildProductTokens(system, { name = 'Product system', brandColou
         if (v === null) delete merged[role];
         else merged[role] = { ...roles[role], ...v };
       }
-      const solved = buildProductTokens(system, { name, brandColours: brandColoursIn, roles: merged, displayForTitles, displayCase, charts, source, fonts: fontFiles, shape, headingWeight, labelFace });
+      const solved = buildProductTokens(system, { name, brandColours: brandColoursIn, roles: merged, displayForTitles, displayCase, charts, source, fonts: fontFiles, shape, headingWeight, labelFace, navCurrent });
       // Kept in both themes when it moves in either: a value left out of the dark rule would let the light one show at night.
       const seen = (t, m, set) => resolveColour(set, t.name, m).toLowerCase();
       const moved = solved.color.tokens.filter((t) => ['light', 'dark'].some((m) => seen(t, m, solved) !== seen(t, m, tokens)));
@@ -1316,9 +1364,10 @@ function drawnWith(tokens, d) {
   // A direction that names the rail null draws it undecided, so it is held to the undecided rail's pairs: held to the
   // decided rail's, a quiet rail's hover and selected failed their steps on the surface, and a run typed hexes again.
   const railDecided = d.roles?.rail === null ? false : Boolean(tokens.meta?.roles?.rail || d.roles?.rail);
+  const navCurrent = tokens.meta?.navCurrent ?? 'bar';
   const tokensOut = tokens.color.tokens.map((t) => {
     const value = ['light', 'dark'].some((m) => t.name in (d[m] ?? {})) ? { ...t.value, ...Object.fromEntries(['light', 'dark'].filter((m) => t.name in d[m]).map((m) => [m, d[m][t.name]])) } : t.value;
-    return { ...t, value, contrast: PRODUCT_ROLES.includes(t.name) ? contrastFor(t.name, { railDecided }) : t.contrast };
+    return { ...t, value, contrast: PRODUCT_ROLES.includes(t.name) ? contrastFor(t.name, { railDecided, navCurrent }) : t.contrast };
   });
   return { ...tokens, color: { ...tokens.color, tokens: tokensOut } };
 }

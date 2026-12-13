@@ -326,7 +326,7 @@ It writes seven parts, in this order:
 | `destructive`, `destructive-foreground` | `danger-solid`, `on-danger` |
 | `border`, `input`, `ring` | `line`, `line-control`, `focus` |
 | `chart-1` to `chart-6` | `series-1` to `series-6` |
-| `sidebar` and its parts | `rail`, `rail-text`, `brand`, `on-brand`, `rail-selected`, `rail-text-strong`, `rail-line`, `rail-focus` |
+| `sidebar` and its parts | `rail`, `rail-text`, `brand`, `on-brand`, `rail-selected`, `rail-current`, `rail-text-strong`, `rail-line`, `rail-focus` |
 
 The generator refuses to run when the tokens lack a role this table needs, and names the missing
 ones.

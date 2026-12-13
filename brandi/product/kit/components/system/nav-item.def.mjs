@@ -66,7 +66,7 @@ export default {
       "The current page takes rail-selected with a 1px hairline in rail-line, and its text and icon take rail-text-strong. Hover takes rail-hover.",
       "The fill is a step off the rail, about 1.3:1, so a 3px bar at the item's start, in rail-text-strong, carries the state at 3:1 or more against the rail and the fill (WCAG 1.4.11).",
       "A count takes the highlight with on-highlight text when it waits on the reader, and rail-muted when it waits on someone else. On the current row a grey count switches to rail-text.",
-      "As a fill (nav.current in product.json, or currentStyle) the 3px bar goes: the current page keeps the tint and the hairline, and its label turns semibold. The tint is about 1.3:1 off the rail, so it is not the only mark: the heavier label, aria-current and the forced-colours outline say it as well. The weight shows only where the brand's face ships a weight above the label's, so a brand that picks the fill keeps a 600 or 700 in its sans.",
+      "As a fill (nav.current in product.json, or currentStyle) the 3px bar goes and the fill carries the state itself: the current page takes rail-current, a fill the tokens solve to 3:1 or more against the rail (WCAG 1.4.11) with its label, rail-text-strong, at 4.5:1 or more on it, in both themes. That is a stronger step than rail-selected, which stays the quiet ground beneath a bar and the hover-sized step. The label also turns semibold, aria-current says it, and forced colours outline it. A rail that cannot hold both ratios on one fill (a mid-tone or light rail) is refused by name when the tokens are built, and takes the bar.",
       "Focus is drawn inside the item in rail-focus, because the rail's list scrolls and would clip a ring outside it, and it shows over the fill. In forced colours the current page is outlined, with a double line when it also has focus.",
     ],
     Rules: [
@@ -256,7 +256,7 @@ export default {
         const [bar, bg, want, weight, current] = await link.evaluate((el, p) => {
           const f = new Function(`return (${p})`)()
           const before = getComputedStyle(el, "::before")
-          return [before.content !== "none" && before.width === "3px", getComputedStyle(el).backgroundColor, f(el, "backgroundColor", "var(--rail-selected)"), Number(getComputedStyle(el).fontWeight), el.getAttribute("aria-current")]
+          return [before.content !== "none" && before.width === "3px", getComputedStyle(el).backgroundColor, f(el, "backgroundColor", "var(--rail-current)"), Number(getComputedStyle(el).fontWeight), el.getAttribute("aria-current")]
         }, probe.toString())
         expect(!bar, "no 3px bar")
         expect.equal(bg, want, "the current page's fill")
@@ -264,6 +264,24 @@ export default {
         const rest = Number(await scope.getByRole("link", { name: "Home" }).evaluate((el) => getComputedStyle(el).fontWeight))
         expect(weight > rest, `the current label (${weight}) is heavier than the others (${rest})`)
         expect.equal(await scope.locator("[aria-current]").count(), 1, "one current item")
+      },
+    },
+    {
+      name: "As a fill the current page is 3:1 or more off the rail with its label at 4.5:1 or more on it, and it stands apart from a hovered item, in both themes",
+      example: "fill",
+      themes: ["light", "dark"],
+      async run({ scope, expect, theme }) {
+        const link = scope.getByRole("link", { name: "Approvals, 3 need you" })
+        const [fill, ground, label, hover] = await link.evaluate((el, p) => {
+          const f = new Function(`return (${p})`)()
+          const s = getComputedStyle(el)
+          return [s.backgroundColor, f(el, "backgroundColor", "var(--rail)"), s.color, f(el, "backgroundColor", "var(--rail-hover)")]
+        }, probe.toString())
+        expect.atLeast(Number(contrast(fill, ground).toFixed(2)), 3, `${theme}: the fill against the rail`)
+        expect.atLeast(Number(contrast(label, fill).toFixed(2)), 4.5, `${theme}: the label on the fill`)
+        expect.atLeast(Number(contrast(fill, hover).toFixed(2)), 2, `${theme}: the fill against a hovered item`)
+        const count = scope.getByRole("link", { name: "Approvals, 3 need you" }).locator('[data-slot="nav-item-count"]')
+        expect.equal(await count.evaluate((el) => el.getBoundingClientRect().width > 0), true, "the count is there")
       },
     },
     {
