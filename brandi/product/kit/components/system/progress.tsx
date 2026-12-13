@@ -34,8 +34,14 @@ export interface ProgressProps extends Omit<React.ComponentPropsWithoutRef<"div"
   max?: number
   /** A marker on the bar, in the same units as `value`. */
   target?: number
-  /** What a screen reader hears for the target. "Target 90%" by default. */
+  /** What a screen reader hears for the target, and what `showTarget` writes under the marker. "Target 90%" by default. */
   targetLabel?: string
+  /**
+   * Writes the target's label under the bar, at the marker: "Ceiling $12,000" without app text beside the bar. It sits centred on the
+   * marker in the middle of the bar, starts at the marker near the start and ends at it near the end, and wraps inside 60% of the bar's
+   * width, so it never leaves the bar's box or runs into the other end of it. It is also the target's description: not read twice.
+   */
+  showTarget?: boolean
   tone?: ProgressTone
   /** An unknown length. Never a made-up percentage. */
   indeterminate?: boolean
@@ -49,7 +55,7 @@ export interface ProgressProps extends Omit<React.ComponentPropsWithoutRef<"div"
 
 /** Progress toward a known end, with an optional target marker. */
 export const Progress = React.forwardRef<HTMLDivElement, ProgressProps>(function Progress(
-  { label, value, max = 100, target, targetLabel, tone = "brand", indeterminate = false, showValue = false, valueLabel, size = "md", className, ...rest },
+  { label, value, max = 100, target, targetLabel, showTarget = false, tone = "brand", indeterminate = false, showValue = false, valueLabel, size = "md", className, ...rest },
   ref
 ) {
   const labelId = React.useId()
@@ -115,7 +121,26 @@ export const Progress = React.forwardRef<HTMLDivElement, ProgressProps>(function
           />
         ) : null}
       </div>
-      {mark !== null ? (
+      {mark !== null && showTarget ? (
+        <div data-slot="progress-target-label-row" className="flex">
+          <span
+            id={targetId}
+            data-slot="progress-target-label"
+            data-align={share(mark) < 30 ? "start" : share(mark) > 70 ? "end" : "middle"}
+            className={cn("max-w-[60%] type-meta text-balance text-text-muted", share(mark) > 70 && "text-right", share(mark) >= 30 && share(mark) <= 70 && "text-center")}
+            // Where the marker is, in the bar's own width: starting at it, ending at it, or centred on it.
+            style={
+              share(mark) < 30
+                ? { marginLeft: `${share(mark)}%` }
+                : share(mark) > 70
+                  ? { marginLeft: "auto", marginRight: `${100 - share(mark)}%` }
+                  : { marginLeft: `${share(mark)}%`, transform: "translateX(-50%)" }
+            }
+          >
+            {targetWords}
+          </span>
+        </div>
+      ) : mark !== null ? (
         <span id={targetId} hidden>
           {targetWords}
         </span>

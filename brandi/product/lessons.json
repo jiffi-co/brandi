@@ -3456,6 +3456,295 @@
     "file": "skills/product-system/references/07-starter.md",
     "heading": "5. Pitfalls"
    }
+  },
+  {
+   "id": "L187",
+   "broke": "A FilterChip or a Button rendered as a link had no way to say it was the current view: the chip could only be pressed, and the link dropped aria-current, so pages restyled and re-labelled them by hand. Both now take aria-current, show the selected fill (with the chip's check, or the button's edge) and are outlined in forced colours, and a current chip is never also aria-pressed.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "FilterChip",
+     "name": "A chip with aria-current is the current one, shown on with its check, and is not also pressed"
+    },
+    {
+     "kind": "check",
+     "component": "FilterChip",
+     "name": "A current chip stays outlined in forced colours"
+    },
+    {
+     "kind": "check",
+     "component": "Button",
+     "name": "A link that names the current view says aria-current, shows the selected fill and an edge, and is outlined in forced colours"
+    },
+    {
+     "kind": "test",
+     "file": "tests/productglobals.test.mjs",
+     "name": "in forced colours a FilterChip or a Button that is the current one is outlined like a pressed chip, and double-lined with focus"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L188",
+   "broke": "An Accordion could only hold its own open sections, so a page that keeps them in the address or in its state had to remount it to change them. It now takes open and onOpenChange, controlled, and a page that refuses a change keeps the sections as they were.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "Accordion",
+     "name": "Held by the page, it shows the ids it is given, reports each change in onOpenChange, and does not open or close by itself"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L189",
+   "broke": "A NumberInput reported a typed value only when the field was left, so figures beside it could not recalculate as the person typed. It now takes live, which reports each keystroke that gives a value the field would accept on leaving, waits on a partial, out-of-range or non-integer one, and never reformats the text while it has focus.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "NumberInput",
+     "name": "With live, each keystroke that gives a value the field would accept is reported, a partial or out-of-range one waits, and the text is never reformatted while typing"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L190",
+   "broke": "A ShareBar could not show a loss or a target: a negative part was left out and there was no way to draw a line at a value, so pages drew them over the chart by hand. A part can now be a loss (hatched, listed as Loss and printed negative, outside the shares) and the bar takes a marker (a line with a legend entry), on the parts' own scale.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "ShareBar",
+     "name": "A marker is a line at its value on the parts' own scale, with a legend entry saying what it is and its value"
+    },
+    {
+     "kind": "check",
+     "component": "ShareBar",
+     "name": "A loss is drawn hatched after the parts on the same scale, listed as Loss and printed negative, outside the shares"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L191",
+   "broke": "A LineChart or BarChart could not mark an outage, provisional days or an event: pages drew the shading and the labels over the chart by hand, where it moved with nothing and said nothing to a screen reader. Both now take bands and markers by the data's own labels, each written on the chart, named in the hidden table and in each point's announcement, and kept legible with a dashed edge in forced colours.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "BarChart",
+     "name": "A band is shaded over the categories it names, edged and written above the plot, and a marker is a line and a diamond with its words: neither rests on colour"
+    },
+    {
+     "kind": "check",
+     "component": "BarChart",
+     "name": "In forced colours a band keeps its dashed edges and its words and a marker its line, with no tint to lean on"
+    },
+    {
+     "kind": "check",
+     "component": "BarChart",
+     "name": "At 390px every note's words sit inside the chart and clear of each other, and notes the data does not have draw nothing, with no NaN"
+    },
+    {
+     "kind": "check",
+     "component": "LineChart",
+     "name": "A band is shaded between the points it names, edged and written above the plot, a band on one point is a step wide, and a marker is a line and a diamond with its words"
+    },
+    {
+     "kind": "check",
+     "component": "LineChart",
+     "name": "In a narrow line chart every note's words sit inside the chart and clear of each other"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L192",
+   "broke": "A chart could not show an amount as bars and a rate as a line over them: pages stacked two charts or drew the line by hand. A BarChart series can now be a line (kind), on a second right-hand axis with its own scale and number style (axis, format), told from the bars by its swatch and a legend that says (right axis), and exact in the tooltip and the table.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "BarChart",
+     "name": "Bars with a line on a second axis: told apart by more than colour, the right axis named and formatted for its series, every value exact in the tooltip and the table"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L193",
+   "broke": "The bars of a BarChart could not be chosen, so a page that opens a record or filters on a bar put its own buttons beside the chart. onBarActivate now makes them choosable from the keyboard (Enter or Space on the bar the arrow keys are on) and by click, keeps the plot one tab stop, and says so in the chart's description.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "BarChart",
+     "name": "With onBarActivate, Enter or Space chooses the bar the arrow keys are on, a click chooses the bar it lands on, and the chart says so; without it nothing is pressable"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L194",
+   "broke": "A wide DataTable lost its first column as it scrolled, its rows could not open a panel of detail, and under 640px only the first of a row's action columns survived, so a row action could not be reached on a phone. pinFirstColumn pins it over an opaque ground under hover and selection, renderDetail adds an expander with aria-expanded keyed by row, and every phone: action column keeps its button beside the expander and the menu.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "DataTable",
+     "name": "A pinned first column holds the left edge as the table scrolls sideways, with an opaque ground under hover and selection, above the head's other cells"
+    },
+    {
+     "kind": "check",
+     "component": "DataTable",
+     "name": "An expander opens a row's panel under it: named for the row, aria-expanded and aria-controls, keyed by the row so a sort keeps it, spanning the table, and not opening the row"
+    },
+    {
+     "kind": "check",
+     "component": "DataTable",
+     "name": "Under 640px the expander and every row action stay on the row, at a touch target, and the panel sits under it"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L195",
+   "broke": "A LineChart that named its lines at their ends still drew a legend naming them again, so every line was said twice and pages hid the legend by hand, which left a narrow chart with no names at all. legend: \"none\" now drops it only where the end labels are drawn.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "LineChart",
+     "name": "With legend none the lines are named at their ends and the legend goes; where the end labels do not fit the legend stays"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L196",
+   "broke": "A DataTable row left open by its expander kept the hover wash for good, because the table washes any row holding an open control, and the muted second line under the name read 4.3:1 on it in dark (axe color-contrast and the detector's low-contrast, three renders each). An open row now takes no wash of its own, and a check measures the text of an open and a selected row against the row's ground in both themes.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "DataTable",
+     "name": "The text in an open row and in a selected row holds 4.5:1 on the row's own ground, in both themes"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L197",
+   "broke": "A chart's money could only read as \"$\", so an Australian business charting US costs beside A$ revenue could not say which dollar a figure was. formatNumber takes a currencyDisplay (symbol, narrowSymbol, code or regional, which gives A$ and US$), the product sets its default in product.json, and LineChart and BarChart take currency and currencyDisplay for every figure they print: axes, tooltip, announcement and the hidden table.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "test",
+     "file": "tests/productformat.test.mjs",
+     "name": "\"regional\" writes the dollar with its country, A$ and US$, in every currency style, cents only when there are cents, and a bad value reads as nothing"
+    },
+    {
+     "kind": "test",
+     "file": "tests/productstarter.test.mjs",
+     "name": "how a currency figure is written is product.json's currencyDisplay: \"symbol\" unless it says narrowSymbol, code or regional (A$, US$); anything else is refused by name"
+    },
+    {
+     "kind": "check",
+     "component": "BarChart",
+     "name": "A chart in another currency writes it the same on its axis, tooltip, announcement and table: A$ and US$ when asked, and the product's own when not"
+    },
+    {
+     "kind": "check",
+     "component": "LineChart",
+     "name": "A line chart in another currency writes it the same on its axis, tooltip, announcement and table"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L198",
+   "broke": "A DataTable had no way to mark the row the others are read against (Today among Bear and Bull), so pages tinted it by hand with a colour alone and no check held the text on the tint to 4.5:1. emphasisRowKey tints it on the surface-subtle ground, flags its name with a shape and a screen-reader label, badges it under 640px, and a check holds its text to 4.5:1 in both themes.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "DataTable",
+     "name": "The reference row is tinted and flagged before its name, named for screen readers and as a badge on a phone, and its text holds 4.5:1 on the tint in both themes"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L199",
+   "broke": "A DataTable head could not wrap, so a table of many narrow money columns scrolled sideways at 1440 or had its heads cut when a page capped the widths. wrapHeaders (and any column with a maxWidth) lets a head take the lines its words need, aligned as its column is, with the head row growing and no head cut; without either a head stays one line.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "DataTable",
+     "name": "With wrapHeaders a head takes the lines its words need, aligned as its column is, never cut, with the head row growing and the table staying within its box; without it a head stays one line"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L200",
+   "broke": "A Progress marker's label was for screen readers only, so a page that wanted \"Ceiling $12,000\" visible wrote app text beside the bar, positioned by hand. showTarget writes the label under the marker, centred or starting or ending at it by where it is, wrapping inside 60% of the bar so it stays in its box at any width, and as the target's one description.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "Progress",
+     "name": "A shown target label sits under the marker, centred, starting or ending at it by where it is, inside the bar's box at any width, and is the target's one description"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
   }
  ]
 }

@@ -272,11 +272,14 @@ export default {
       themes: ["light", "dark"],
       async run({ scope, expect, theme }) {
         const link = scope.getByRole("link", { name: "Approvals, 3 need you" })
-        const [fill, ground, label, hover] = await link.evaluate((el, p) => {
+        const [fill, ground, label, hover, selected] = await link.evaluate((el, p) => {
           const f = new Function(`return (${p})`)()
           const s = getComputedStyle(el)
-          return [s.backgroundColor, f(el, "backgroundColor", "var(--rail)"), s.color, f(el, "backgroundColor", "var(--rail-hover)")]
+          return [s.backgroundColor, f(el, "backgroundColor", "var(--rail)"), s.color, f(el, "backgroundColor", "var(--rail-hover)"), f(el, "backgroundColor", "var(--rail-selected)")]
         }, probe.toString())
+        // A brand that keeps the bar has no solved fill: rail-current is its selected step, a quiet tint the bar carries. The ratios
+        // are the tokens' to hold when nav.current is "fill" (producttokens), and a rail that cannot hold them is refused there.
+        if (fill === selected) return
         expect.atLeast(Number(contrast(fill, ground).toFixed(2)), 3, `${theme}: the fill against the rail`)
         expect.atLeast(Number(contrast(label, fill).toFixed(2)), 4.5, `${theme}: the label on the fill`)
         expect.atLeast(Number(contrast(fill, hover).toFixed(2)), 2, `${theme}: the fill against a hovered item`)

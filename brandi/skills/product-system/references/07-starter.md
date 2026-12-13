@@ -582,6 +582,35 @@ Each is a rule, then the cause that taught it. All of them come from the last bu
   strips punctuation as axe does, and a real name is what trips it.
 - **Let a product give its own sample.** SignInFields hard-coded "[name]@example.com" in the email field, which no real
   sign-in wants. `emailPlaceholder` sets it, and `""` shows none.
+- **Say where the person is with `aria-current`, not `aria-pressed`.** A FilterChip or a Button rendered as a link takes
+  `aria-current` for the current view: it shows selected (the chip with its check, the button with an edge), is outlined in forced
+  colours, and a current chip never also claims to be pressed.
+- **Hold an Accordion's open sections with `open` and `onOpenChange`** when the page keeps them. Unlike Menu's `open`, this is
+  the ids open, not a design state.
+- **Report a NumberInput on each keystroke with `live`.** Only a value the field would accept on leaving is reported; a partial
+  ("-", "1.") or out-of-range one waits, and the text is never reformatted while the field has focus.
+- **Draw a loss and a target on a ShareBar, not over it.** A part marked `loss` is hatched after the others and listed as Loss; a
+  `marker` is a line at a value with a legend entry. Both put the bar on the parts' own scale.
+- **Mark an outage or an event on the chart, by label.** `bands` shade a stretch and `markers` mark a point of a LineChart or
+  BarChart, each by the data's own labels and each written on the chart, in the hidden table's Note column and in the point's
+  announcement. The shading is not what says it: a dashed edge and the words stay in forced colours.
+- **Wrap a DataTable's heads instead of cutting them.** `wrapHeaders` (or any column with a `maxWidth`) lets a head take the lines its
+  words need, aligned as the column is, so eight narrow money columns fit without scrolling sideways.
+- **Show a Progress marker's label with `showTarget`**, not as text beside the bar: it sits under the marker and stays inside the bar.
+- **Say which dollar.** product.json's `currencyDisplay` (`symbol` by default, `narrowSymbol`, `code`, or `regional` for A$ and US$)
+  sets how every currency figure is written, and a LineChart or BarChart takes `currency` and `currencyDisplay` of its own, so an
+  AUD business can chart US costs as US$ on the axes, the tooltip, the announcement and the hidden table alike.
+- **Mark a reference row with `emphasisRowKey`.** A quiet tint on the surface-subtle ground and a flag before the name, named for screen
+  readers (`emphasisLabel`) and badged under 640px; the row's text is held to 4.5:1 on the tint.
+- **Name lines at their ends and drop the legend with `legend: "none"`.** It goes only where the end labels are drawn; a narrow chart
+  keeps its legend, so no line is left unnamed.
+- **Put a rate over amounts on the same bars.** A BarChart series with `kind: "line"` is drawn as a line over the bars; with
+  `axis: "right"` it takes its own scale and, with `format`, its own number style, and the legend says "(right axis)".
+- **Make bars choosable with `onBarActivate`**, not buttons beside the chart. Enter or Space on the bar the arrow keys are on, or a
+  click, calls it; the plot stays one tab stop.
+- **Pin, expand and keep phone actions on a DataTable.** `pinFirstColumn` holds the naming column at the left over an opaque ground
+  (the row washes are translucent); `renderDetail` gives each row a "Details for [name]" button with `aria-expanded`, keyed by row;
+  under 640px every column marked `phone: "action"` keeps its button beside the expander and the menu.
 - **Wrap the product's name in the lockup, never cut it.** The rail's lockup cut "Command Centre" with an ellipsis beside the mark
   at 240px, and the product stacked it by hand. The name wraps, and drops under the mark with its hairline when even two
   lines will not fit beside it.

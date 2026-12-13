@@ -7,6 +7,7 @@ export default {
   props: [
     { name: "variant", type: '"primary" | "secondary" | "ghost" | "brand" | "danger" | "danger-solid" | "link"', default: '"secondary"', doc: "What the action is to the view. See Variants." },
     { name: "size", type: '"sm" | "md" | "lg"', default: '"md"', doc: "32, 36 or 44px tall; 40, 44 or 48px on a touch screen." },
+    { name: "aria-current", type: '"page" | "step" | "location" | "date" | "time" | boolean | "true" | "false"', doc: "On a link, or a button, that names where the person is (a view among views): the current one. It takes the selected fill and an edge, is said as aria-current, and is outlined in forced colours. false is not current." },
     { name: "icon", type: "IconName", doc: "An icon before the label." },
     { name: "iconRight", type: "IconName", doc: "An icon after the label, for a menu or a step forward." },
     { name: "loading", type: "boolean", default: "false", doc: "Keeps the width, shows a spinner, sets aria-busy and ignores presses. It stays focusable." },
@@ -73,6 +74,12 @@ export default {
 <x-import component-from-global-scope="NS.Button" variant="danger" icon="Archive">Archive</x-import>
 <x-import component-from-global-scope="NS.Button" variant="danger-solid">Delete 3 invoices</x-import>
 <x-import component-from-global-scope="NS.Button" variant="link">View invoice</x-import>`,
+    },
+    {
+      id: "current",
+      title: "Links to views, the current one marked",
+      markup: `<x-import component-from-global-scope="NS.Button" href="#overview" aria-current="page">Overview</x-import>
+<x-import component-from-global-scope="NS.Button" href="#activity">Activity</x-import>`,
     },
     {
       id: "sizes",
@@ -164,6 +171,32 @@ pressedLine: "Pressed " + self.state.pressed + " times."`,
         await page.keyboard.press("Tab")
         const outline = await scope.getByRole("button").first().evaluate((el) => getComputedStyle(el).outlineStyle)
         expect.equal(outline, "solid", "outline style when focused from the keyboard")
+      },
+    },
+    {
+      name: "A link that names the current view says aria-current, shows the selected fill and an edge, and is outlined in forced colours",
+      example: "current",
+      themes: ["light", "dark"],
+      async run({ page, scope, expect }) {
+        const now = scope.getByRole("link", { name: "Overview" })
+        const other = scope.getByRole("link", { name: "Activity" })
+        expect.equal(await now.getAttribute("aria-current"), "page", "aria-current reaches the link")
+        expect.equal(await other.getAttribute("aria-current"), null, "another link is not current")
+        const paint = (el) => el.evaluate((e) => [getComputedStyle(e).backgroundColor, getComputedStyle(e).boxShadow])
+        const role = (r) => page.evaluate((v) => { const p = document.createElement("span"); p.style.color = `var(--${v})`; document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c }, r)
+        const [bg, shadow] = await paint(now)
+        expect.equal(bg, await role("selected-strong"), "the selected fill")
+        expect(shadow.includes("inset") && shadow.includes("1px"), `and an edge, so it is not told by colour alone (${shadow})`)
+        expect((await paint(other))[0] !== bg, "the other link keeps its own fill")
+      },
+    },
+    {
+      name: "A current link stays outlined in forced colours",
+      example: "current",
+      forcedColors: true,
+      async run({ scope, expect }) {
+        expect.equal(await scope.getByRole("link", { name: "Overview" }).evaluate((el) => getComputedStyle(el).outlineStyle), "solid", "the current link's outline")
+        expect.equal(await scope.getByRole("link", { name: "Activity" }).evaluate((el) => getComputedStyle(el).outlineStyle), "none", "none on the other")
       },
     },
   ],

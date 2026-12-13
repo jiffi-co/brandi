@@ -21,6 +21,7 @@ export default {
     { name: "max", type: "number", default: "100", doc: "The end." },
     { name: "target", type: "number", doc: "A marker on the bar, in the same units as value." },
     { name: "targetLabel", type: "string", doc: 'What a screen reader hears for the target. "Target 90%" by default.' },
+    { name: "showTarget", type: "boolean", default: "false", doc: "Writes the target's label under the bar, at the marker (\"Ceiling $12,000\"), without app text beside the bar. Centred on the marker in the middle of the bar, starting at it near the start and ending at it near the end, wrapping inside 60% of the bar's width, so it never leaves the bar's box. It is also the target's description, so it is not read twice." },
     { name: "tone", type: '"success" | "warning" | "danger" | "info" | "brand"', default: '"brand"', doc: "The bar's colour. Each holds 3:1 against the track in both themes. Brand draws in the primary colour, because a light brand fill cannot hold 3:1 on a light track." },
     { name: "indeterminate", type: "boolean", default: "false", doc: "An unknown length: a sweep, never a made-up percentage." },
     { name: "showValue", type: "boolean", default: "false", doc: "Shows valueLabel beside the label." },
@@ -66,9 +67,49 @@ export default {
 <x-import component-from-global-scope="NS.Progress" label="Profile complete" value="{{p60}}" size="sm" show-value="{{yes}}"></x-import>`,
       vals: { yes: true, none: null, p60: 60 },
     },
+    {
+      id: "target-label",
+      title: "A marker's label written under it, near the start, the middle and the end, and in a narrow bar",
+      layout: "stack",
+      width: 420,
+      markup: `<x-import component-from-global-scope="NS.Progress" label="Spend, start" value="{{v30}}" target="{{t10}}" target-label="Ceiling $12,000" show-target="{{yes}}" show-value="{{yes}}"></x-import>
+<x-import component-from-global-scope="NS.Progress" label="Spend, middle" value="{{v30}}" target="{{t50}}" target-label="Ceiling $12,000" show-target="{{yes}}"></x-import>
+<x-import component-from-global-scope="NS.Progress" label="Spend, end" value="{{v30}}" target="{{t95}}" target-label="Ceiling $12,000 for the whole financial year" show-target="{{yes}}"></x-import>
+<div style="width: 180px;"><x-import component-from-global-scope="NS.Progress" label="Narrow" value="{{v30}}" target="{{t95}}" target-label="Ceiling $12,000 for the year" show-target="{{yes}}"></x-import></div>
+<x-import component-from-global-scope="NS.Progress" label="Not shown" value="{{v30}}" target="{{t50}}" target-label="Ceiling $12,000"></x-import>`,
+      vals: { yes: true, v30: 30, t10: 10, t50: 50, t95: 95 },
+    },
   ],
-  frame: { width: 960, height: 640 },
+  frame: { width: 960, height: 1000 },
   checks: [
+    {
+      name: "A shown target label sits under the marker, centred, starting or ending at it by where it is, inside the bar's box at any width, and is the target's one description",
+      example: "target-label",
+      async run({ scope, expect }) {
+        const fields = await scope.locator('[data-slot="progress-field"]').all()
+        const expectAlign = ["start", "middle", "end", "end"]
+        for (let i = 0; i < 4; i++) {
+          const f = fields[i]
+          const label = f.locator('[data-slot="progress-target-label"]')
+          expect.equal(await label.getAttribute("data-align"), expectAlign[i], `field ${i + 1} aligns ${expectAlign[i]}`)
+          const [box, bar, mark, bounds] = await Promise.all([label.boundingBox(), f.getByRole("progressbar").boundingBox(), f.locator('[data-slot="progress-target"]').boundingBox(), f.boundingBox()])
+          expect(box.x >= bounds.x - 0.5 && box.x + box.width <= bounds.x + bounds.width + 0.5, `field ${i + 1}: the words stay inside the bar's box`)
+          expect(box.y >= bar.y + bar.height - 1, `field ${i + 1}: under the bar`)
+          expect(box.width <= bounds.width * 0.6 + 1, `field ${i + 1}: no wider than 60% of the bar`)
+          const at = mark.x + mark.width / 2
+          if (expectAlign[i] === "start") expect(Math.abs(box.x - at) < 2, "begins at the marker")
+          if (expectAlign[i] === "middle") expect(Math.abs(box.x + box.width / 2 - at) < 2, "centred on the marker")
+          if (expectAlign[i] === "end") expect(Math.abs(box.x + box.width - at) < 2, "ends at the marker")
+        }
+        expect((await fields[3].locator('[data-slot="progress-target-label"]').boundingBox()).height > 20, "in a narrow bar the words wrap onto more lines")
+        const bar = fields[0].getByRole("progressbar")
+        const described = await bar.evaluate((el) => document.getElementById(el.getAttribute("aria-describedby"))?.textContent)
+        expect.equal(described, "Ceiling $12,000", "the visible words are the bar's description, not a second copy")
+        expect.equal(await fields[0].locator("[hidden]").count(), 0, "and nothing is hidden beside them")
+        expect.equal(await fields[4].locator('[data-slot="progress-target-label"]').count(), 0, "without showTarget the label stays for screen readers only")
+        expect.equal(await fields[4].locator("[hidden]").textContent(), "Ceiling $12,000", "as it was")
+      },
+    },
     {
       name: "Screen readers hear the value: the bar passes value, max and the words through",
       example: "tones",

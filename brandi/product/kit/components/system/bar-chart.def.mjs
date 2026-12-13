@@ -13,10 +13,13 @@ export default {
   status: "proven",
   types: [
     "type ChartSlot = 1 | 2 | 3 | 4 | 5 | 6",
+    "type ChartBand = { from: string; to?: string; label: string }",
+    "type ChartMarker = { at: string; label: string; value?: number }",
+    "type BarActivation = { index: number; label: string; series?: string; value: number | null; values: Record<string, number | null> }",
   ],
   props: [
     { name: "data", type: "Array<{ label: string; value: number | null } | { label: string; values: Record<string, number | null> }>", doc: "One item per category or day. null or a missing key is no data: the bar is skipped, never drawn as zero." },
-    { name: "series", type: "Array<{ key: string; label: string; color?: ChartSlot; compare?: boolean }>", doc: "The series in `values`. Slots go series-1 to series-6 in this order, never by rank. `color` pins a slot so a thing keeps its colour. A seventh series folds into Other. `compare` draws a grey dashed marker." },
+    { name: "series", type: "Array<{ key: string; label: string; color?: ChartSlot; compare?: boolean; kind?: \"bar\" | \"line\"; axis?: \"left\" | \"right\"; format?: NumberStyle }>", doc: "The series in `values`. Slots go series-1 to series-6 in this order, never by rank. `color` pins a slot so a thing keeps its colour. A seventh series folds into Other. `compare` draws a grey dashed marker." },
     { name: "stacked", type: "boolean", default: "false", doc: "One bar per category, the series stacked in it. Only when the parts make a whole." },
     { name: "labels", type: '"auto" | "end" | "none"', default: '"auto"', doc: "For a stack: auto names two to four stacked series beside the last bar, end names every one, none leaves it to the legend." },
     { name: "title", type: "string", doc: "What the chart shows: its accessible name and the hidden table's caption. Inside a ChartFigure, the figure's heading does this." },
@@ -27,6 +30,11 @@ export default {
     { name: "onRetry", type: "() => void", doc: "Adds Try again to the error state." },
     { name: "height", type: "number", default: "240", doc: "The chart's height in px, category labels included. The legend sits above it." },
     { name: "format", type: "NumberStyle", default: '"number"', doc: "The exact style for the tooltip, the announcement and the hidden table." },
+    { name: "currency", type: "string", doc: "An ISO currency code for the chart's money, when it is not the product's own: an AUD business charting USD costs." },
+    { name: "currencyDisplay", type: '"symbol" | "narrowSymbol" | "code" | "regional"', doc: "How the currency is written on every figure of the chart (axes, tooltip, announcement, hidden table, end values): regional gives A$ and US$, so two dollars are never confused; code gives AUD 1,234. The product's own (product.json currencyDisplay, symbol by default) when unset." },
+    { name: "bands", type: "ChartBand[]", doc: "Stretches of the x axis to shade, by the data's own labels: { from, to, label }, an outage or provisional days. Each is drawn with a dashed edge at each end and its label written above the plot, so it never rests on the tint, and is named in the hidden table's Note column and in each point's announcement. A label the data does not have is ignored." },
+    { name: "markers", type: "ChartMarker[]", doc: "Events or points on the x axis, by the data's own labels: { at, label, value? }. A line with a diamond and its label above the plot; with a value, the point itself is marked on the value axis. Named like a band." },
+    { name: "onBarActivate", type: "(bar: BarActivation) => void", doc: "Makes the bars choosable: Enter or Space on the bar the arrow keys are on, or a click or tap on one, calls it with the index, label, the bar's value (when one bar is meant) and every series' value there; `series` names the series' key when one bar was clicked in a grouped chart. The chart's description then says Enter chooses. Without it nothing is pressable and the plot stays one tab stop." },
     { name: "axisFormat", type: "NumberStyle", doc: "The rounded style on the axis. Defaults to the compact form of format: currency becomes compact-currency, number becomes compact." },
     { name: "labelHeading", type: "string", default: '"Category"', doc: "The hidden table's first column heading, such as Month." },
   ],
@@ -67,10 +75,10 @@ export default {
       "In forced colours the bars keep their series colours, while text, gridlines and the zero line take the system's colours.",
     ],
   },
-  frame: { width: 960, height: 3560 },
+  frame: { width: 960, height: 5900 },
   // The arrival example steps through error, ready, error, so a check can prove which errors interrupt.
-  state: { phase: 0 },
-  logic: 'retry: () => {}, nextPhase: () => self.setState({ phase: self.state.phase + 1 }), livePhase: ["error", "ready", "error"][Math.min(self.state.phase, 2)]',
+  state: { phase: 0, chosen: "nothing yet" },
+  logic: 'chosenLine: "Chosen: " + self.state.chosen, choose: (b) => self.setState({ chosen: b.label + " / " + (b.series ?? "any") + " / " + b.value + " / " + Object.keys(b.values).join(",") }), retry: () => {}, nextPhase: () => self.setState({ phase: self.state.phase + 1 }), livePhase: ["error", "ready", "error"][Math.min(self.state.phase, 2)]',
   examples: [
     {
       id: "single",
@@ -169,6 +177,67 @@ export default {
       vals: { h160: 160, none: [] },
     },
     {
+      id: "notes",
+      title: "A band, a marker and an event point, named on the chart",
+      layout: "block",
+      markup: `<x-import component-from-global-scope="NS.ChartFigure" title="Revenue by month, with notes" summary="Revenue dipped in the outage and recovered.">
+<x-import component-from-global-scope="NS.BarChart" data="{{noteData}}" format="currency" label-heading="Month" bands="{{noteBands}}" markers="{{noteMarkers}}"></x-import>
+</x-import>
+<div style="width: 390px; margin-top: 24px;"><x-import component-from-global-scope="NS.BarChart" data="{{noteData}}" format="currency" label-heading="Month" bands="{{noteBands}}" markers="{{noteMarkers}}" title="Narrow, with notes" data-narrow=""></x-import></div>
+<x-import component-from-global-scope="NS.BarChart" data="{{noteData}}" format="currency" label-heading="Month" bands="{{strayBands}}" markers="{{strayMarkers}}" title="Notes the data does not have"></x-import>`,
+      vals: {
+        noteData: months.map((label, i) => ({ label, value: revenue[i] })),
+        noteBands: [{ from: "Mar", to: "Apr", label: "Outage" }],
+        noteMarkers: [{ at: "Jan", label: "Launch" }, { at: "Jun", label: "Price rise", value: 18240 }],
+        strayBands: [{ from: "Dec", label: "Nowhere" }, { from: "Feb", to: "Nope", label: "Half" }, { from: "Jan", label: "" }],
+        strayMarkers: [{ at: "Never", label: "Missing" }, { at: "Feb", label: "Odd", value: "abc" }],
+      },
+    },
+    {
+      id: "combo",
+      title: "Bars with a line over them, the line on a second axis",
+      layout: "block",
+      markup: `<x-import component-from-global-scope="NS.ChartFigure" title="Revenue and margin by month" summary="Margin held near a third while revenue grew.">
+<x-import component-from-global-scope="NS.BarChart" data="{{comboData}}" series="{{comboSeries}}" format="currency" label-heading="Month"></x-import>
+</x-import>`,
+      vals: {
+        comboData: months.map((label, i) => ({ label, values: { revenue: revenue[i], margin: [31, 29.5, 33, 35.5, 34, 36][i] } })),
+        comboSeries: [
+          { key: "revenue", label: "Revenue" },
+          { key: "margin", label: "Margin", kind: "line", axis: "right", format: "percent" },
+        ],
+      },
+    },
+    {
+      id: "money",
+      title: "Which dollar: costs in US$ and revenue in A$",
+      layout: "block",
+      markup: `<x-import component-from-global-scope="NS.BarChart" data="{{costUsd}}" format="currency" currency="USD" currency-display="regional" label-heading="Month" title="Costs in US dollars"></x-import>
+<x-import component-from-global-scope="NS.BarChart" data="{{costUsd}}" format="currency" currency-display="regional" label-heading="Month" title="Revenue in Australian dollars"></x-import>`,
+      vals: { costUsd: months.map((label, i) => ({ label, value: [3100, 4200.5, 3900, 5100, 4800, 6150][i] })) },
+    },
+    {
+      id: "choose",
+      title: "Bars that can be chosen, and a chart that cannot",
+      layout: "block",
+      markup: `<div style="display: flex; flex-direction: column; gap: 12px;">
+<x-import component-from-global-scope="NS.ChartFigure" title="Jobs by month, choosable" summary="Choose a month to open its jobs.">
+<x-import component-from-global-scope="NS.BarChart" data="{{pickJobs}}" series="{{pickSeries}}" label-heading="Month" on-bar-activate="{{choose}}"></x-import>
+</x-import>
+<p data-chosen-out="" class="type-meta text-text-muted">{{chosenLine}}</p>
+<x-import component-from-global-scope="NS.ChartFigure" title="Jobs by month, plain" summary="Nothing to choose.">
+<x-import component-from-global-scope="NS.BarChart" data="{{pickJobs}}" series="{{pickSeries}}" label-heading="Month"></x-import>
+</x-import>
+</div>`,
+      vals: {
+        pickJobs: months.map((label, i) => ({ label, values: { north: [42, 38, 51, 47, 58, 61][i], harbour: [35, 33, 40, null, 44, 49][i] } })),
+        pickSeries: [
+          { key: "north", label: "[Northside]" },
+          { key: "harbour", label: "[Harbour]" },
+        ],
+      },
+    },
+    {
       id: "arrival",
       title: "An error that arrives while you are here",
       layout: "block",
@@ -181,6 +250,150 @@ export default {
     },
   ],
   checks: [
+    {
+      name: "A chart in another currency writes it the same on its axis, tooltip, announcement and table: A$ and US$ when asked, and the product's own when not",
+      example: "money",
+      async run({ page, scope, expect }) {
+        const [usd, aud] = await scope.locator('[data-slot="bar-chart"]').all()
+        for (const [chart, prefix, other] of [[usd, "US$", "A$"], [aud, "A$", "US$"]]) {
+          const ticks = (await chart.locator('[data-slot="chart-axis-label"]:not([data-axis="right"])').allTextContents()).filter((t) => /\d/.test(t) && !/^[A-Z][a-z]{2}$/.test(t))
+          expect(ticks.length >= 3 && ticks.every((t) => t.startsWith(prefix)), `${prefix}: every axis tick (${ticks.join(" ")})`)
+          await chart.locator('[data-slot="chart-plot"]').focus()
+          await page.keyboard.press("ArrowRight")
+          const said = await chart.locator('[data-slot="chart-live"]').textContent()
+          expect(said.includes(`${prefix}3,100`) && !said.includes(other), `${prefix}: the announcement (${said})`)
+          const tip = (await chart.locator('[data-slot="chart-tooltip"]').innerText()).replace(/\s+/g, " ")
+          expect(tip.includes(`${prefix}3,100`), `${prefix}: the tooltip (${tip})`)
+          const cells = (await c.table(chart)).slice(1).map((r) => r[1])
+          expect(cells.every((t) => t.startsWith(prefix)), `${prefix}: every table cell (${cells.join(" ")})`)
+        }
+      },
+    },
+    {
+      name: "A band is shaded over the categories it names, edged and written above the plot, and a marker is a line and a diamond with its words: neither rests on colour",
+      example: "notes",
+      async run({ page, scope, expect }) {
+        const chart = scope.locator('[data-slot="bar-chart"]').first()
+        const band = chart.locator('[data-slot="chart-band"]')
+        expect.equal(await band.count(), 1, "one band")
+        expect.equal((await band.locator('[data-slot="chart-note-label"]').textContent()).trim(), "Outage", "its words are on the chart")
+        const [mar, apr] = await Promise.all(["2", "3"].map((i) => chart.locator(`[data-slot="chart-bar"][data-index="${i}"]`).boundingBox()))
+        const fill = await chart.locator('[data-slot="chart-band-fill"]').boundingBox()
+        // The band takes the whole band of each category it names: from the left of March's slot to the right of April's.
+        expect(fill.x <= mar.x - 1 && fill.x + fill.width >= apr.x + apr.width + 1, `the shading covers March and April (${fill.x}..${fill.x + fill.width} over ${mar.x}..${apr.x + apr.width})`)
+        expect((await chart.locator('[data-slot="chart-band"] line').count()) === 2, "a dashed edge at each end")
+        expect((await chart.locator('[data-slot="chart-band"] line').first().getAttribute("stroke-dasharray")) === "3 3", "dashed")
+        const events = chart.locator('[data-slot="chart-event"]')
+        expect.equal((await events.locator('[data-slot="chart-note-label"]').allTextContents()).map((t) => t.trim()).join("|"), "Launch|Price rise", "each marker names itself")
+        expect.equal(await chart.locator('[data-slot="chart-event-point"]').count(), 1, "a marker with a value marks the point")
+        // The words and the numbers: announced, and in the hidden table's Note column.
+        const plot = chart.locator('[data-slot="chart-plot"]')
+        await plot.focus()
+        await page.keyboard.press("ArrowRight")
+        await page.keyboard.press("ArrowRight")
+        await page.keyboard.press("ArrowRight")
+        expect.equal(await chart.locator('[data-slot="chart-live"]').textContent(), `Mar: ${c.formatNumber(13150, "currency")}. 3 of 6. Outage.`, "the announcement carries the band")
+        const rows = await c.table(chart)
+        expect.equal(rows[0].join("|"), "Month|Revenue by month, with notes|Note", "the table has a Note column")
+        expect.equal(rows.slice(1).map((r) => r[2]).join("|"), "Launch||Outage|Outage||Price rise", "and names the bands and markers on their rows")
+      },
+    },
+    {
+      name: "In forced colours a band keeps its dashed edges and its words and a marker its line, with no tint to lean on",
+      example: "notes",
+      forcedColors: true,
+      async run({ scope, expect }) {
+        const chart = scope.locator('[data-slot="bar-chart"]').first()
+        const edge = await chart.locator('[data-slot="chart-band"] line').first().evaluate((el) => getComputedStyle(el).stroke)
+        expect(edge !== "none" && edge !== "rgba(0, 0, 0, 0)", `the band edge is drawn (${edge})`)
+        expect.equal(await chart.locator('[data-slot="chart-band-fill"]').evaluate((el) => getComputedStyle(el).fill), "none", "the tint goes")
+        expect(await chart.locator('[data-slot="chart-band"] [data-slot="chart-note-label"]').isVisible(), "the words stay")
+        expect(await chart.locator('[data-slot="chart-event"] line').first().evaluate((el) => getComputedStyle(el).stroke !== "none"), "the marker's line stays")
+      },
+    },
+    {
+      name: "At 390px every note's words sit inside the chart and clear of each other, and notes the data does not have draw nothing, with no NaN",
+      example: "notes",
+      async run({ scope, expect }) {
+        const narrow = scope.locator('[data-slot="bar-chart"][data-narrow]')
+        const box = await narrow.boundingBox()
+        const labels = await narrow.locator('[data-slot="chart-note-label"]').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { t: e.textContent, x: r.x, r: r.right, y: r.y, b: r.bottom } }))
+        expect(labels.length >= 3, `all three notes have words (${labels.map((l) => l.t).join(", ")})`)
+        for (const l of labels) expect(l.x >= box.x - 1 && l.r <= box.x + box.width + 1, `${l.t} is inside the chart`)
+        for (let i = 0; i < labels.length; i++) for (let j = i + 1; j < labels.length; j++) {
+          const a = labels[i], b = labels[j]
+          expect(!(a.x < b.r && b.x < a.r && a.y < b.b && b.y < a.b), `${a.t} and ${b.t} do not overlap`)
+        }
+        const stray = scope.locator('[data-slot="bar-chart"]').nth(2)
+        expect.equal(await stray.locator('[data-slot="chart-band"]').count(), 0, "a band on labels the data lacks, or with no words, is not drawn")
+        expect.equal(await stray.locator('[data-slot="chart-event"]').count(), 1, "a marker on a real label with a bad value still marks it")
+        expect.equal(await stray.locator('[data-slot="chart-event-point"]').count(), 0, "without a point for a value that is not a number")
+        expect(!(await stray.locator("svg").first().innerHTML()).includes("NaN"), "and no NaN reaches the drawing")
+      },
+    },
+    {
+      name: "Bars with a line on a second axis: told apart by more than colour, the right axis named and formatted for its series, every value exact in the tooltip and the table",
+      example: "combo",
+      async run({ page, scope, expect }) {
+        const chart = scope.locator('[data-slot="bar-chart"]')
+        const legend = chart.locator('[data-slot="chart-legend"] li')
+        expect.equal((await legend.allTextContents()).map((t) => t.trim()).join("|"), "Revenue|Margin (right axis)", "the legend names the axis")
+        expect.equal(await legend.nth(0).locator("svg rect").count(), 1, "a bar's swatch is a square")
+        expect.equal(await legend.nth(1).locator("svg line").count(), 1, "a line's swatch is a stroke")
+        const right = await chart.locator('[data-slot="chart-axis-label"][data-axis="right"]').allTextContents()
+        expect(right.length >= 3 && right.every((t) => t.includes("%")), `the right axis reads in the line's own style (${right.join(" ")})`)
+        const left = await chart.locator('[data-slot="chart-axis-label"]:not([data-axis="right"])').first().textContent()
+        expect(left.includes("$") || /\d/.test(left), "the left axis keeps the bars' own")
+        // The line sits over the categories' centres, drawn from the right scale: its first point is lower than its last (29.5 up to 36).
+        const dots = await chart.locator('[data-slot="chart-series"][data-axis="right"] [data-slot="chart-dot"]').evaluateAll((els) => els.map((e) => [Number(e.getAttribute("cx")), Number(e.getAttribute("cy"))]))
+        expect.equal(dots.length, 6, "a point for each month")
+        const centres = await chart.locator('[data-slot="chart-bar"]').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return r.x + r.width / 2 }))
+        const box = await chart.locator("svg").first().boundingBox()
+        dots.forEach(([cx], i) => expect(Math.abs(cx + box.x - centres[i]) < 2, `point ${i + 1} is over its bar`))
+        expect(dots[5][1] < dots[0][1], "36% is higher than 31% on the right scale")
+        const plot = chart.locator('[data-slot="chart-plot"]')
+        await plot.focus()
+        await page.keyboard.press("End")
+        const said = await chart.locator('[data-slot="chart-live"]').textContent()
+        expect(said.includes(c.formatNumber(18240, "currency")) && said.includes(c.formatNumber(36, "percent")), `the announcement gives each in its own style (${said})`)
+        const rows = await c.table(chart)
+        expect.equal(rows[0].join("|"), "Month|Revenue|Margin (right axis)", "the table names the axis")
+        expect.equal(rows[6].join("|"), `Jun|${c.formatNumber(18240, "currency")}|${c.formatNumber(36, "percent")}`, "and every value is exact in its own style")
+      },
+    },
+    {
+      name: "With onBarActivate, Enter or Space chooses the bar the arrow keys are on, a click chooses the bar it lands on, and the chart says so; without it nothing is pressable",
+      example: "choose",
+      async run({ page, scope, expect }) {
+        const [choosable, plain] = await scope.locator('[data-slot="chart-plot"]').all()
+        const out = () => scope.locator("[data-chosen-out]").textContent()
+        await choosable.focus()
+        await page.keyboard.press("Enter")
+        expect.equal(await out(), "Chosen: nothing yet", "Enter before a bar is on does nothing")
+        await page.keyboard.press("ArrowRight")
+        await page.keyboard.press("ArrowRight")
+        await page.keyboard.press("Enter")
+        expect.equal(await out(), "Chosen: Feb / any / null / north,harbour", "Enter chooses the bar the arrow keys are on: a whole category, with every series' value")
+        await page.keyboard.press("ArrowRight")
+        await page.keyboard.press("Space")
+        expect.equal(await out(), "Chosen: Mar / any / null / north,harbour", "Space does too")
+        expect.equal(await choosable.evaluate((el) => document.activeElement === el), true, "focus stays on the plot: one tab stop, however many bars")
+        const hint = await choosable.evaluate((el) => document.getElementById(el.getAttribute("aria-describedby").split(" ").pop())?.textContent ?? "")
+        expect(hint.includes("Press Enter or Space to choose one."), `the description says Enter chooses (${hint})`)
+        const bar = scope.locator('[data-slot="chart-bar"][data-series="harbour"][data-index="0"]').first()
+        await bar.click()
+        expect.equal(await out(), "Chosen: Jan / harbour / 35 / north,harbour", "a click chooses that bar, with its series and value")
+        // The plain chart: Enter does nothing, nothing says it can, and the pointer is not a hand.
+        await plain.focus()
+        await page.keyboard.press("ArrowRight")
+        await page.keyboard.press("Enter")
+        expect.equal(await out(), "Chosen: Jan / harbour / 35 / north,harbour", "a chart without onBarActivate chooses nothing")
+        expect.equal(await plain.evaluate((el) => getComputedStyle(el).cursor), "auto", "and does not look pressable")
+        expect.equal(await choosable.evaluate((el) => getComputedStyle(el).cursor), "pointer", "the choosable one does")
+        const plainHint = await plain.evaluate((el) => (el.getAttribute("aria-describedby") ?? "").split(" ").map((id) => document.getElementById(id)?.textContent ?? "").join(" "))
+        expect(!plainHint.includes("Press Enter"), "without the prop the description does not mention Enter")
+      },
+    },
     {
       name: "An error already there on arrival is quiet, and one that arrives while the person is there is announced",
       example: "arrival",

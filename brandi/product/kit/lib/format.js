@@ -1,7 +1,7 @@
 // The system's one number formatter. The starter imports this file and the canvas bundle is built
 // from it, so a figure reads the same on a board, in a preview and in production. The contract and
 // its case table are in the product-system skill (03-fundamentals-first.md, section 4).
-import { CURRENCY, LOCALE, TIME } from "./format-locale.js"
+import { CURRENCY, CURRENCY_DISPLAY, LOCALE, TIME } from "./format-locale.js"
 
 export const NUMBER_STYLES = Object.freeze(["number", "currency", "compact", "compact-currency", "percent", "points", "hours"])
 
@@ -17,29 +17,42 @@ function nf(locale, options) {
   return f
 }
 
+// The dollars of the Pacific and North America, written with their country when the business deals in more than one: A$ beside US$.
+const REGIONAL = Object.freeze({ AUD: "A$", USD: "US$", NZD: "NZ$", CAD: "C$", SGD: "S$", HKD: "HK$", MXN: "MX$", TWD: "NT$" })
+
+/** A currency figure. `regional` swaps the symbol for the country's own (A$, US$); a currency with none keeps its symbol. */
+function money(locale, display, options, n) {
+  if (display === "regional") {
+    const parts = nf(locale, { ...options, currencyDisplay: "narrowSymbol" }).formatToParts(n)
+    const own = REGIONAL[options.currency]
+    return own ? parts.map((p) => (p.type === "currency" ? own : p.value)).join("") : parts.map((p) => p.value).join("")
+  }
+  return nf(locale, { ...options, currencyDisplay: display }).format(n)
+}
+
 /**
  * Format a number in one of the system's named styles.
  * Missing and non-finite values give an empty string, never "NaN" or "0".
  * `percent` takes percentage points (12.5 is 12.5%) and never multiplies by 100.
  */
-export function formatNumber(value, style = "number", { locale = LOCALE, currency = CURRENCY, digits, fixed = false } = {}) {
+export function formatNumber(value, style = "number", { locale = LOCALE, currency = CURRENCY, currencyDisplay = CURRENCY_DISPLAY, digits, fixed = false } = {}) {
   if (value === null || value === undefined || value === "") return ""
   const n = typeof value === "number" ? value : Number(value)
   if (!Number.isFinite(n)) return ""
   switch (style) {
     case "currency": {
       // A column that must line up asks for fixed places: every row carries the same number of decimals.
-      if (fixed && digits !== undefined) return nf(locale, { style: "currency", currency, minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n)
+      if (fixed && digits !== undefined) return money(locale, currencyDisplay, { style: "currency", currency, minimumFractionDigits: digits, maximumFractionDigits: digits }, n)
       // Cents only when there are cents, decided after rounding the way the output rounds.
       const cents = nf("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false }).format(n)
       const whole = cents.endsWith(".00")
       const places = whole ? 0 : 2
-      return nf(locale, { style: "currency", currency, minimumFractionDigits: places, maximumFractionDigits: places }).format(n)
+      return money(locale, currencyDisplay, { style: "currency", currency, minimumFractionDigits: places, maximumFractionDigits: places }, n)
     }
     case "compact":
       return nf(locale, { notation: "compact" }).format(n)
     case "compact-currency":
-      return nf(locale, { style: "currency", currency, notation: "compact" }).format(n)
+      return money(locale, currencyDisplay, { style: "currency", currency, notation: "compact" }, n)
     case "percent":
       return nf(locale, { style: "percent", minimumFractionDigits: fixed ? (digits ?? 1) : 0, maximumFractionDigits: digits ?? 1 }).format(n / 100)
     case "points": {

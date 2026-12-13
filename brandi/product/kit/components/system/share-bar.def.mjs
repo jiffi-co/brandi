@@ -6,6 +6,12 @@ const methods = [
   { label: "Bank transfer", value: 3600 },
   { label: "Cash", value: 1920 },
 ]
+const costs = [
+  { label: "Labour", value: 4200 },
+  { label: "Materials", value: 2300 },
+  { label: "Overheads", value: 900 },
+]
+const refund = [...costs, { label: "Refunds", value: -600, loss: true }]
 const sources = [
   { label: "Search", value: 412 },
   { label: "Referral", value: 268 },
@@ -22,8 +28,10 @@ export default {
   group: "Charts",
   job: "Shares of a whole as one segmented bar, with a legend that prints every share.",
   status: "proven",
+  types: ["type ShareBarMarker = { value: number; label: string }"],
   props: [
-    { name: "data", type: "Array<{ label: string; value: number | null; color?: ChartSlot }>", doc: "The parts of one whole, in a fixed order, never by size. Zero and negative values are left out. null or missing is no data, and the legend says so. A seventh part and beyond fold into Other." },
+    { name: "marker", type: "ShareBarMarker", doc: "A line across the bar at a value on the parts' own scale (a target, a revenue line), with a legend entry that says what it is and its value, so it never rests on the line alone. The bar's scale grows to take it in; a value that is not a positive number is ignored. Without a marker or a loss the parts fill the bar by their shares." },
+    { name: "data", type: "Array<{ label: string; value: number | null; color?: ChartSlot; loss?: boolean }>", doc: "The parts of one whole, in a fixed order, never by size. Zero and negative values are left out, unless the part says `loss`: then its size (the absolute value) is drawn hatched after the other parts on the same scale, and the legend says Loss and prints it negative. A loss is not part of the whole the shares add up to. null or missing is no data, and the legend says so. A seventh part and beyond fold into Other." },
     { name: "format", type: "NumberStyle", default: '"number"', doc: "The style for each part's value in the legend, printed exact beside its share." },
     { name: "title", type: "string", doc: "What the whole is: the legend's accessible name. Inside a ChartFigure, the figure's heading does this." },
     { name: "summary", type: "string", doc: "The takeaway in one sentence: the legend's accessible description. Inside a ChartFigure, the figure's takeaway." },
@@ -56,7 +64,7 @@ export default {
       "Chart text fell under 4.5:1 in dark (round 4): the legend is measured in both themes.",
     ],
   },
-  frame: { width: 960, height: 1100 },
+  frame: { width: 960, height: 1500 },
   logic: "retry: () => {}",
   examples: [
     {
@@ -67,6 +75,17 @@ export default {
 <x-import component-from-global-scope="NS.ShareBar" data="{{methods}}" format="currency"></x-import>
 </x-import>`,
       vals: { methods },
+    },
+    {
+      id: "scaled",
+      title: "A marker, a loss and a marker, and a marker that is ignored",
+      layout: "block",
+      markup: `<div style="display: flex; flex-direction: column; gap: 32px; width: 100%;">
+<x-import component-from-global-scope="NS.ShareBar" data="{{costs}}" format="currency" marker="{{target}}" title="Costs against the target"></x-import>
+<x-import component-from-global-scope="NS.ShareBar" data="{{refund}}" format="currency" marker="{{revenue}}" title="Costs, refunds and revenue"></x-import>
+<x-import component-from-global-scope="NS.ShareBar" data="{{costs}}" format="currency" marker="{{nothing}}" title="Costs, no usable marker"></x-import>
+</div>`,
+      vals: { costs, refund, target: { value: 6000, label: "Target" }, revenue: { value: 8000, label: "Revenue" }, nothing: { value: 0, label: "Nothing" } },
     },
     {
       id: "folding",
@@ -125,6 +144,48 @@ export default {
         const bar = await scope.locator('svg:has([data-slot="chart-bar"])').boundingBox()
         const widths = await scope.locator('[data-slot="chart-bar"]').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width))
         widths.forEach((w, k) => expect(Math.abs(w / bar.width - shares[k] / 100) < 0.002, `part ${k + 1} is ${shares[k]}% of the bar`))
+      },
+    },
+    {
+      name: "A marker is a line at its value on the parts' own scale, with a legend entry saying what it is and its value",
+      example: "scaled",
+      async run({ scope, expect }) {
+        const [target, , ignored] = await scope.locator('[data-slot="share-bar"]').all()
+        const bar = async (root) => root.locator("svg:has([data-slot=chart-bar])").boundingBox()
+        const at = async (root) => {
+          const [line, box] = await Promise.all([root.locator('[data-slot="share-bar-marker"]').boundingBox(), bar(root)])
+          return (line.x + line.width / 2 - box.x) / box.width
+        }
+        // Parts total 7,400, so a 6,000 line is 6,000 of 7,400 across the bar, which the parts now fill by value.
+        expect(Math.abs((await at(target)) - 6000 / 7400) < 0.004, "the 6,000 line sits at 6,000 of the 7,400 the parts add up to")
+        const widths = await target.locator('[data-slot="chart-bar"]').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().width))
+        const box = await bar(target)
+        expect(Math.abs(widths.reduce((a, b) => a + b, 0) / box.width - 1) < 0.004, "with the line inside the total, the parts still fill the bar")
+        const entry = await target.locator('[data-slot="share-bar-marker-item"]').textContent()
+        expect.equal(entry, `Target: line at ${c.formatNumber(6000, "currency")}`, "its legend entry says what it is and its value")
+        expect.equal(await ignored.locator('[data-slot="share-bar-marker"]').count(), 0, "a marker that is not a positive number draws no line")
+        expect.equal(await ignored.locator('[data-slot="share-bar-marker-item"]').count(), 0, "and has no legend entry")
+        expect(!(await ignored.locator("svg").first().innerHTML()).includes("NaN"), "and no NaN reaches the drawing")
+      },
+    },
+    {
+      name: "A loss is drawn hatched after the parts on the same scale, listed as Loss and printed negative, outside the shares",
+      example: "scaled",
+      async run({ scope, expect }) {
+        const withLoss = scope.locator('[data-slot="share-bar"]').nth(1)
+        const box = await withLoss.locator("svg:has([data-slot=chart-bar])").boundingBox()
+        const loss = await withLoss.locator('[data-slot="share-bar-loss"]').boundingBox()
+        // 4,200 + 2,300 + 900 + 600 of refunds = 8,000, and the 8,000 revenue line is the whole bar.
+        expect(Math.abs(loss.width / box.width - 600 / 8000) < 0.004, "the loss is 600 of the 8,000 across")
+        expect(Math.abs(loss.x + loss.width - (box.x + box.width)) < 1.5, "after the parts, at the end")
+        expect(Math.abs((await withLoss.locator('[data-slot="share-bar-marker"]').boundingBox()).x + 1 - (box.x + box.width)) < 2, "the 8,000 line is at the end")
+        const row = await withLoss.locator('[data-slot="share-bar-item"][data-loss]').textContent()
+        expect(row.includes("Refunds") && row.includes(c.formatNumber(-600, "currency")), `listed with its negative value (${row})`)
+        expect(await withLoss.locator('[data-slot="share-bar-item"][data-loss]').evaluate((el) => el.textContent.includes("Loss")), "and the word Loss")
+        const shares = (await withLoss.locator('[data-slot="share-bar-item"]:not([data-loss]) [data-slot="share-bar-share"]').allTextContents()).map((t) => Number(t.replace("%", "")))
+        expect.equal(Math.round(shares.reduce((a, b) => a + b, 0) * 10) / 10, 100, "the shares of the parts still add up to 100%")
+        const fill = await withLoss.locator('[data-slot="share-bar-loss"]').getAttribute("fill")
+        expect(/^url\(#.*-loss\)$/.test(fill), "a hatch, not a colour alone")
       },
     },
     {

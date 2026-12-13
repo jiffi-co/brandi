@@ -32,6 +32,38 @@ export interface ChartSeries {
   color?: ChartSlot
   /** A comparison (last period, a target): grey and dashed, in chart-compare. */
   compare?: boolean
+  /** BarChart only: `line` draws the series as a line over the bars, on the same categories. `bar` by default. */
+  kind?: "bar" | "line"
+  /** BarChart only: `right` puts the series on a second value axis on the right, with its own scale. `left` by default. */
+  axis?: "left" | "right"
+  /** BarChart only: the number style of a right-axis series' ticks, tooltip and table. The chart's `format` by default. */
+  format?: NumberStyle
+}
+
+/** Which currency a chart's money is in and how it is written, so "$" is never left to guess: A$ beside US$. Every figure on the chart takes it: axes, tooltip, announcement, table. */
+export interface MoneyOptions {
+  /** An ISO currency code. The product's own (lib/format-locale.js) by default. */
+  currency?: string
+  /** `symbol` ($), `narrowSymbol`, `code` (AUD 1,234) or `regional` (A$, US$). The product's own by default. */
+  currencyDisplay?: "symbol" | "narrowSymbol" | "code" | "regional"
+}
+
+/** A stretch of the x axis to shade: an outage, provisional days. The labels are the data's own, and `to` defaults to `from`. */
+export interface ChartBand {
+  from: string
+  to?: string
+  /** What it is. Always written on the chart, in the hidden table and in each point's announcement. */
+  label: string
+}
+
+/** One event on the x axis, or one point of a value on it: a launch, a price change. */
+export interface ChartMarker {
+  /** The data label it sits on. */
+  at: string
+  /** What it is. Always written on the chart, in the hidden table and in the announcement. */
+  label: string
+  /** Where on the value axis, to mark the point itself; without it the marker is a line down the whole plot. */
+  value?: number
 }
 
 export interface ChartDatum {
@@ -53,6 +85,9 @@ export interface ChartTrack {
   paint: ChartPaint
   compare: boolean
   values: Array<number | null>
+  kind: "bar" | "line"
+  axis: "left" | "right"
+  format?: NumberStyle
 }
 
 export const paintFill: Record<ChartPaint, string> = {
@@ -121,16 +156,18 @@ export function toTracks(data: ChartDatum[], series: ChartSeries[] | undefined, 
   let plain = 0
   list.forEach((s, i) => {
     const values = data.map((d) => read(d, s, i))
+    const kind = s.kind === "line" ? "line" : "bar"
+    const axis = s.axis === "right" ? "right" : "left"
     if (s.compare) {
-      out.push({ key: s.key, label: s.label, paint: "compare", compare: true, values })
+      out.push({ key: s.key, label: s.label, paint: "compare", compare: true, values, kind: "bar", axis: "left" })
       return
     }
     plain += 1
     if (plain > 6) {
-      folded.push({ key: s.key, label: s.label, paint: "other", compare: false, values })
+      folded.push({ key: s.key, label: s.label, paint: "other", compare: false, values, kind: "bar", axis: "left" })
       return
     }
-    out.push({ key: s.key, label: s.label, paint: s.color ?? free.shift() ?? "other", compare: false, values })
+    out.push({ key: s.key, label: s.label, paint: s.color ?? free.shift() ?? "other", compare: false, values, kind, axis, format: s.format })
   })
   if (folded.length) {
     out.push({
@@ -138,6 +175,8 @@ export function toTracks(data: ChartDatum[], series: ChartSeries[] | undefined, 
       label: "Other",
       paint: "other",
       compare: false,
+      kind: "bar",
+      axis: "left",
       values: data.map((_, j) => {
         const parts = folded.map((t) => t.values[j]).filter((v): v is number => v !== null)
         return parts.length ? parts.reduce((a, b) => a + b, 0) : null
@@ -212,9 +251,9 @@ export function axisStyleFor(format: NumberStyle): NumberStyle {
 }
 
 /** Tick labels in the axis style, unless rounding would print two ticks alike; then the exact style. */
-export function tickLabels(ticks: number[], style: NumberStyle, exact: NumberStyle): string[] {
-  const labels = ticks.map((t) => formatNumber(t, style))
-  return new Set(labels).size === labels.length ? labels : ticks.map((t) => formatNumber(t, exact))
+export function tickLabels(ticks: number[], style: NumberStyle, exact: NumberStyle, money?: MoneyOptions): string[] {
+  const labels = ticks.map((t) => formatNumber(t, style, money))
+  return new Set(labels).size === labels.length ? labels : ticks.map((t) => formatNumber(t, exact, money))
 }
 
 /** Every nth label, so neighbours keep 8px apart. `fromEnd` keeps the last one, for time running left to right. */
@@ -449,8 +488,9 @@ function Legend({ tracks, mark }: { tracks: ChartTrack[]; mark: "bar" | "line" }
     <ul data-slot="chart-legend" aria-hidden="true" className="flex flex-wrap items-center gap-x-4 gap-y-1">
       {tracks.map((t) => (
         <li key={t.key} className="flex items-center gap-1.5 type-caption text-text-muted">
-          <Swatch paint={t.paint} mark={t.compare ? "dash" : mark} />
+          <Swatch paint={t.paint} mark={t.compare ? "dash" : t.kind === "line" ? "line" : mark} />
           {t.label}
+          {t.axis === "right" ? " (right axis)" : ""}
         </li>
       ))}
     </ul>
@@ -646,8 +686,138 @@ export function describePoint(label: string, parts: Array<{ label: string; value
   return `${label}: ${values}${total ? `, total ${total}` : ""}. ${formatNumber(index + 1)} of ${formatNumber(count)}.`
 }
 
+export interface PlacedBand {
+  x0: number
+  x1: number
+  label: string
+  text: string
+  tx: number
+  lane: number
+}
+export interface PlacedMarker {
+  x: number
+  label: string
+  text: string
+  tx: number
+  lane: number
+  /** Where the marked value sits, when the marker has one. */
+  cy: number | null
+}
+
+/**
+ * Bands and markers drawn in the chart's own SVG: a band is a shaded stretch with a dashed edge at each end, a marker a diamond on a
+ * line, and each wears its words in the lane above the plot, so none of it rests on colour. In forced colours the shading goes and the
+ * dashed edges and the words stay.
+ */
+function Notes({ bands, markers, top, plotTop, plotBottom, layer }: { bands: PlacedBand[]; markers: PlacedMarker[]; top: number; plotTop: number; plotBottom: number; layer: "back" | "front" }) {
+  const laneY = (lane: number) => top + lane * noteLane + noteLane / 2
+  // The shading goes under the marks, the edges, the words and the markers over them.
+  if (layer === "back") {
+    return (
+      <g data-slot="chart-notes-back">
+        {bands.map((b, i) => (
+          <rect key={`band-${i}`} data-slot="chart-band-fill" x={b.x0} y={plotTop} width={Math.max(0, b.x1 - b.x0)} height={Math.max(0, plotBottom - plotTop)} className="fill-chart-track forced-colors:fill-none" />
+        ))}
+      </g>
+    )
+  }
+  return (
+    <g data-slot="chart-notes">
+      {bands.map((b, i) => (
+        <g key={`band-${i}`} data-slot="chart-band" data-label={b.label}>
+          {[b.x0, b.x1].map((x, k) => (
+            <line key={k} x1={x} x2={x} y1={laneY(b.lane)} y2={plotBottom} strokeWidth="1.5" strokeDasharray="3 3" className="stroke-line-strong forced-colors:stroke-[CanvasText]" />
+          ))}
+          {b.text ? (
+            <text data-slot="chart-note-label" x={b.tx} y={laneY(b.lane)} dy="0.32em" className={labelText}>
+              {b.text}
+            </text>
+          ) : null}
+        </g>
+      ))}
+      {markers.map((m, i) => (
+        <g key={`marker-${i}`} data-slot="chart-event" data-label={m.label}>
+          <line x1={m.x} x2={m.x} y1={laneY(m.lane)} y2={plotBottom} strokeWidth="1.5" className="stroke-text-strong forced-colors:stroke-[CanvasText]" />
+          <path d={`M${m.x},${laneY(m.lane) - 4.5}l4.5,4.5l-4.5,4.5l-4.5,-4.5z`} className="fill-text-strong forced-colors:fill-[CanvasText]" />
+          {m.cy !== null ? <circle data-slot="chart-event-point" cx={m.x} cy={m.cy} r="4.5" strokeWidth="4" paintOrder="stroke" className={cn("fill-text-strong forced-colors:fill-[CanvasText]", halo)} /> : null}
+          {m.text ? (
+            <text data-slot="chart-note-label" x={m.tx} y={laneY(m.lane)} dy="0.32em" className={cn(labelText, "font-medium")}>
+              {m.text}
+            </text>
+          ) : null}
+        </g>
+      ))}
+    </g>
+  )
+}
+
+/** The pixels a note's label takes above the plot, per lane. */
+export const noteLane = 16
+
+/**
+ * Bands and markers matched to the data's labels. A label the data does not have is ignored, a band with its ends the wrong way round is
+ * read the right way round, and anything that is not a list is no notes: nothing here can put NaN in the drawing.
+ */
+export function resolveNotes(categories: string[], bands?: ChartBand[], markers?: ChartMarker[]) {
+  const at = (label: unknown) => (typeof label === "string" ? categories.indexOf(label) : -1)
+  const outBands: Array<{ i0: number; i1: number; label: string }> = []
+  for (const b of Array.isArray(bands) ? bands : []) {
+    if (!b || typeof b.label !== "string" || !b.label.trim()) continue
+    const a = at(b.from)
+    const z = b.to === undefined ? a : at(b.to)
+    if (a < 0 || z < 0) continue
+    outBands.push({ i0: Math.min(a, z), i1: Math.max(a, z), label: b.label })
+  }
+  const outMarkers: Array<{ i: number; label: string; value: number | null }> = []
+  for (const m of Array.isArray(markers) ? markers : []) {
+    if (!m || typeof m.label !== "string" || !m.label.trim()) continue
+    const i = at(m.at)
+    if (i < 0) continue
+    const v = typeof m.value === "number" ? m.value : typeof m.value === "string" && m.value !== "" ? Number(m.value) : NaN
+    outMarkers.push({ i, label: m.label, value: Number.isFinite(v) ? v : null })
+  }
+  /** What a point carries, in words: the bands it is inside and the markers on it. */
+  const words = (i: number) => [...outBands.filter((b) => i >= b.i0 && i <= b.i1).map((b) => b.label), ...outMarkers.filter((m) => m.i === i).map((m) => m.label)]
+  return { bands: outBands, markers: outMarkers, any: outBands.length + outMarkers.length > 0, words }
+}
+
+/** The lanes above the plot the notes need, by how much label there is: one, or two when the labels would not sit side by side. */
+export function noteLaneCount(labels: string[], measure: (text: string) => number, room: number) {
+  if (!labels.length) return 0
+  const used = labels.reduce((a, l) => a + measure(l) + 10, 0)
+  return used > room ? 2 : 1
+}
+
+/**
+ * Where each note's label goes: left-aligned at its start, in the first lane it fits without touching the one before, and cut with an
+ * ellipsis only where no lane has the room. The full words are always in the hidden table and the announcement.
+ */
+export function placeNotes(items: Array<{ x0: number; x1: number; label: string }>, measure: (text: string) => number, left: number, right: number, lanes: number) {
+  const ends: number[] = Array.from({ length: Math.max(1, lanes) }, () => left - 6)
+  const order = items.map((it, k) => ({ it, k })).sort((a, b) => a.it.x0 - b.it.x0)
+  const out: Array<{ k: number; x: number; lane: number; text: string; anchor: "start" | "end" }> = []
+  for (const { it, k } of order) {
+    const w = measure(it.label)
+    // A label that would run past the right edge ends there instead, so it stays in the chart.
+    const start = Math.min(Math.max(left, it.x0), Math.max(left, right - w))
+    let lane = ends.findIndex((e) => start >= e + 6)
+    let text = it.label
+    if (lane < 0) {
+      lane = ends.indexOf(Math.min(...ends))
+      const room = Math.max(0, right - Math.max(start, ends[lane] + 6))
+      let cut = text
+      while (cut.length > 1 && measure(`${cut}…`) > room) cut = cut.slice(0, -1)
+      text = room > measure("…") ? `${cut}…` : ""
+    }
+    const at = Math.max(start, ends[lane] + 6)
+    ends[lane] = at + (text ? measure(text) : 0)
+    out.push({ k, x: at, lane, text, anchor: "start" })
+  }
+  return out.sort((a, b) => a.k - b.k)
+}
+
 /** A value as the table and the tooltip print it: exact, or "No data" when there is none. */
-export const exact = (value: number | null, format: NumberStyle) => (value === null ? "No data" : formatNumber(value, format))
+export const exact = (value: number | null, format: NumberStyle, money?: MoneyOptions) => (value === null ? "No data" : formatNumber(value, format, money))
 
 /** The parts, together, so one import brings them all and none reaches the system's index. */
-export const chart = { Legend, Table, Tooltip, Status, Swatch }
+export const chart = { Legend, Table, Tooltip, Status, Swatch, Notes }

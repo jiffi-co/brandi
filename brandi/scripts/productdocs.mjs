@@ -270,7 +270,7 @@ export function typesFile(defs, system, { icons = [], numberStyles = [] } = {}) 
     `  type NumberStyle = ${numberStyles.length ? numberStyles.map((n) => JSON.stringify(n)).join(' | ') : 'string'}`,
     '  const ICON_NAMES: readonly IconName[]',
     '  const NUMBER_STYLES: readonly NumberStyle[]',
-    '  function formatNumber(value: number | string | null | undefined, style?: NumberStyle, options?: { locale?: string; currency?: string; digits?: number }): string',
+    '  function formatNumber(value: number | string | null | undefined, style?: NumberStyle, options?: { locale?: string; currency?: string; currencyDisplay?: "symbol" | "narrowSymbol" | "code" | "regional"; digits?: number }): string',
     '  type TimeStyle = { minutes: ":" | "."; onTheHour: "keep" | "drop"; space: boolean }',
     '  /** A time, from a Date or minutes after midnight, written the way the brand writes times. */',
     '  function formatTime(value: Date | number, options?: { locale?: string; time?: TimeStyle; onTheHour?: "keep" | "drop" }): string',

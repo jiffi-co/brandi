@@ -80,7 +80,18 @@ describe('toStarterGlobals', () => {
     const offset = /outline-offset: (-?\d+)px;/.exec(rule[1]);
     assert.ok(offset && Number(offset[1]) <= -3, `inside the box, not outside (${offset?.[0]})`);
     // The other states that share the double line keep theirs.
-    assert.match(forced, /\[data-slot="tabs-trigger"\]\[data-state="active"\]:focus-visible,\n\s+\[data-slot="filter-chip"\]\[aria-pressed="true"\]:focus-visible,\n\s+\[data-slot="section-nav-link"\]\[aria-current="true"\]:focus-visible \{\n\s+outline: 3px double CanvasText;\n\s+outline-offset: 1px;/);
+    assert.match(forced, /\[data-slot="tabs-trigger"\]\[data-state="active"\]:focus-visible,\n(?:\s+\[data-slot="[a-z-]+"\]\[aria-[a-z]+[^\n]*:focus-visible,\n)+\s+\[data-slot="section-nav-link"\]\[aria-current="true"\]:focus-visible \{\n\s+outline: 3px double CanvasText;\n\s+outline-offset: 1px;/);
+  });
+
+  test('in forced colours a FilterChip or a Button that is the current one is outlined like a pressed chip, and double-lined with focus', () => {
+    const forced = css.slice(css.indexOf('@media (forced-colors: active)'));
+    const current = (slot) => `[data-slot="${slot}"][aria-current]:not([aria-current="false"])`;
+    for (const slot of ['filter-chip', 'button']) {
+      const at = forced.indexOf(`${current(slot)},`);
+      assert.ok(at > 0, `${slot}: current is in the outlined list`);
+      assert.match(forced.slice(at, forced.indexOf('}', at)), /outline: 2px solid Highlight;/, `${slot}: outlined`);
+      assert.ok(forced.includes(`${current(slot)}:focus-visible`), `${slot}: a double line with focus`);
+    }
   });
 
   test('uses next/font\'s variable for the brand\'s faces, and the plain stack where the brand has none', () => {

@@ -301,6 +301,8 @@ export function systemIdentity(config = {}, { brandName } = {}) {
   if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(namespace)) throw new RangeError(`namespace ${JSON.stringify(namespace)} must be lower case letters, digits, _ and -`);
   if (!/^[A-Z][A-Za-z0-9]*$/.test(global)) throw new RangeError(`global ${JSON.stringify(global)} must be PascalCase, such as Acme`);
   const locale = config.locale ?? 'en-AU';
+  const currencyDisplay = config.currencyDisplay ?? 'symbol';
+  if (!['symbol', 'narrowSymbol', 'code', 'regional'].includes(currencyDisplay)) throw new RangeError(`currencyDisplay ${JSON.stringify(currencyDisplay)} must be "symbol", "narrowSymbol", "code" or "regional"`);
   const navCurrent = config.nav?.current ?? 'bar';
   if (navCurrent !== 'bar' && navCurrent !== 'fill') throw new RangeError(`nav.current ${JSON.stringify(navCurrent)} must be "bar" or "fill"`);
   return {
@@ -311,6 +313,8 @@ export function systemIdentity(config = {}, { brandName } = {}) {
     locale,
     currency: config.currency ?? 'AUD',
     lang: config.lang ?? locale,
+    // How a currency figure is written: "symbol" ($), "narrowSymbol", "code" (AUD 1,234) or "regional" (A$, US$).
+    currencyDisplay,
     // How the product name is set in the lockup: "label" (the default) or "eyebrow" (small, bold, upper case).
     lockupName: config.lockup?.name === 'eyebrow' ? 'eyebrow' : 'label',
     // How the rail marks the page people are on: "bar" (the default, a 3px marker) or "fill" (a tinted fill, no bar).
@@ -384,6 +388,8 @@ export function localeModule(identity) {
     "// The market's locale and currency. `brandi product starter` writes this file from the system.",
     `export const LOCALE = ${JSON.stringify(identity.locale)}`,
     `export const CURRENCY = ${JSON.stringify(identity.currency)}`,
+    '// How a currency figure is written: "symbol" ($, and the locale\'s own for other currencies), "narrowSymbol", "code" (AUD 1,234) or "regional" (A$, US$).',
+    `export const CURRENCY_DISPLAY = ${JSON.stringify(identity.currencyDisplay ?? 'symbol')}`,
     '// How a time is written: minutes after a ":" or a ".", minutes on the hour kept or dropped, a space before am or pm or not.',
     `export const TIME = { minutes: ${JSON.stringify(t.minutes)}, onTheHour: ${JSON.stringify(t.onTheHour)}, space: ${t.space !== false} }`,
     '',

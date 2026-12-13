@@ -42,12 +42,16 @@ export interface ButtonProps extends Omit<React.ComponentPropsWithoutRef<"button
   block?: boolean
   /** Renders a link that looks like a button. Links navigate; buttons act. */
   href?: string
+  /** On a link or a button that names where the person is (a view among views): the current one, shown as selected and said as aria-current. "false" is not current. */
+  "aria-current"?: React.AriaAttributes["aria-current"]
+  /** How a canvas board spells aria-current: its attributes arrive camel-cased. Same as "aria-current". */
+  ariaCurrent?: React.AriaAttributes["aria-current"]
   children?: React.ReactNode
 }
 
 /** The pressable action. One to three words, verb first, in sentence case. */
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant = "secondary", size = "md", icon, iconRight, loading = false, disabledReason, block = false, href, className, style, children, onClick, type, disabled, ...rest },
+  { variant = "secondary", size = "md", icon, iconRight, loading = false, disabledReason, block = false, href, className, style, children, onClick, type, disabled, "aria-current": ariaCurrentProp, ariaCurrent: onBoard, ...rest },
   ref
 ) {
   const own = React.useRef<HTMLButtonElement | null>(null)
@@ -67,7 +71,11 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function 
       {iconRight && !loading ? <Icon name={iconRight} /> : null}
     </>
   )
-  const classes = cn(block && "w-full", className)
+  // Current takes the selected fill and an edge, so it is told by more than colour; the forced-colours block outlines it.
+  // A canvas board's attribute arrives camel-cased (ariaCurrent), as every aria- and data- attribute does.
+  const ariaCurrent = ariaCurrentProp ?? (onBoard as React.AriaAttributes["aria-current"])
+  const current = ariaCurrent !== undefined && ariaCurrent !== false && String(ariaCurrent) !== "false"
+  const classes = cn(block && "w-full", current && "bg-selected-strong text-text-strong shadow-[inset_0_0_0_1px_var(--selected-line)] hover:bg-selected-strong", className)
 
   const reason = disabledReason?.trim() || undefined
   // A reason swallows the press, as loading does. A caller's own aria-disabled still hears it: AskBar's empty Ask
@@ -78,7 +86,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function 
     // Through the product's link, so a link that looks like a button still navigates on the client.
     return (
       <ButtonBase asChild variant={VARIANT[variant]} size={SIZE[size]} className={classes} style={style}>
-        <Link href={href} data-slot="button">{content}</Link>
+        <Link href={href} data-slot="button" aria-current={current ? ariaCurrent : undefined}>{content}</Link>
       </ButtonBase>
     )
   }
@@ -93,6 +101,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function 
       style={minWidth ? { ...style, minWidth } : style}
       disabled={disabled}
       aria-busy={loading || undefined}
+      aria-current={current ? ariaCurrent : undefined}
       {...rest}
       aria-disabled={loading || reason ? true : rest["aria-disabled"]}
       onClick={(event) => {
