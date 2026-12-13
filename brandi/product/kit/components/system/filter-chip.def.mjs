@@ -36,6 +36,7 @@ export default {
   props: [
     { name: "selected", type: "boolean", doc: "Whether the filter is on, when the parent holds it. Filters live in the URL." },
     { name: "defaultSelected", type: "boolean", default: "false", doc: "Whether the filter starts on, when the chip holds it." },
+    { name: "aria-current", type: '"page" | "step" | "location" | "date" | "time" | boolean | "true" | "false"', doc: "The chip names where the person is, a view among views, not a filter they switched on. Any value but false shows it as the current one (the on look, with its check) and drops aria-pressed. Never set both." },
     { name: "onChange", type: "(selected: boolean) => void", doc: "Called with the new state on every press." },
     { name: "count", type: "number", doc: "How many items match if the chip is applied. Missing means unknown, and shows nothing." },
     { name: "attention", type: "boolean", default: "false", doc: "The count is waiting on the reader: it takes the highlight and is read as 12 need you." },
@@ -97,8 +98,16 @@ export default {
       markup: `<div data-on="{{mine}}" style="display: contents;"><x-import component-from-global-scope="NS.FilterChip" icon="Flag" count="{{n7}}" selected="{{mine}}" on-change="{{setMine}}">Flagged</x-import></div>`,
       vals: { n7: 7 },
     },
+    {
+      id: "current",
+      title: "The current view among views, and a filter beside it",
+      markup: `<x-import component-from-global-scope="NS.FilterChip" aria-current="page">Overview</x-import>
+<x-import component-from-global-scope="NS.FilterChip">Activity</x-import>
+<x-import component-from-global-scope="NS.FilterChip" default-selected="{{yes}}">Mine</x-import>`,
+      vals: { yes: true },
+    },
   ],
-  frame: { width: 960, height: 360 },
+  frame: { width: 960, height: 460 },
   state: { mine: false },
   logic: "mine: self.state.mine, setMine: (v) => self.setState({ mine: v })",
   checks: [
@@ -153,6 +162,33 @@ export default {
         const count = chip(scope, "Needs approval").locator('[data-slot="filter-chip-count"]')
         expect.equal(await count.evaluate((el) => getComputedStyle(el).backgroundColor), await colourOf(page, "highlight"), "attention fill")
         expect.equal(await count.evaluate((el) => getComputedStyle(el).color), await colourOf(page, "on-highlight"), "attention text")
+      },
+    },
+    {
+      name: "A chip with aria-current is the current one, shown on with its check, and is not also pressed",
+      example: "current",
+      themes: ["light", "dark"],
+      async run({ page, scope, expect }) {
+        const now = chip(scope, "Overview")
+        expect.equal(await now.getAttribute("aria-current"), "page", "aria-current")
+        expect.equal(await now.getAttribute("aria-pressed"), null, "no aria-pressed beside it")
+        expect.equal(await now.evaluate((el) => getComputedStyle(el).backgroundColor), await colourOf(page, "selected-strong"), "the on fill")
+        expect.equal(await now.evaluate((el) => getComputedStyle(el).borderColor), await colourOf(page, "selected-line"), "the on edge")
+        expect.equal(await now.locator("svg").count(), 1, "a check says it in more than colour")
+        const other = chip(scope, "Activity")
+        expect.equal(await other.getAttribute("aria-current"), null, "another chip is not current")
+        expect.equal(await other.getAttribute("aria-pressed"), "false", "and is still a toggle")
+        expect.equal(await chip(scope, "Mine").getAttribute("aria-pressed"), "true", "a pressed one is unchanged")
+        expect.equal((await heard(page, now)).name, "Overview", "named by its label")
+      },
+    },
+    {
+      name: "A current chip stays outlined in forced colours",
+      example: "current",
+      forcedColors: true,
+      async run({ scope, expect }) {
+        expect.equal(await chip(scope, "Overview").evaluate((el) => getComputedStyle(el).outlineStyle), "solid", "the current chip's outline")
+        expect.equal(await chip(scope, "Activity").evaluate((el) => getComputedStyle(el).outlineStyle), "none", "no outline on one that is not")
       },
     },
     {

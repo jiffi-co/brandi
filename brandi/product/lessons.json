@@ -3456,6 +3456,90 @@
     "file": "skills/product-system/references/07-starter.md",
     "heading": "5. Pitfalls"
    }
+  },
+  {
+   "id": "L187",
+   "broke": "A FilterChip or a Button rendered as a link had no way to say it was the current view: the chip could only be pressed, and the link dropped aria-current, so pages restyled and re-labelled them by hand. Both now take aria-current, show the selected fill (with the chip's check, or the button's edge) and are outlined in forced colours, and a current chip is never also aria-pressed.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "FilterChip",
+     "name": "A chip with aria-current is the current one, shown on with its check, and is not also pressed"
+    },
+    {
+     "kind": "check",
+     "component": "FilterChip",
+     "name": "A current chip stays outlined in forced colours"
+    },
+    {
+     "kind": "check",
+     "component": "Button",
+     "name": "A link that names the current view says aria-current, shows the selected fill and an edge, and is outlined in forced colours"
+    },
+    {
+     "kind": "test",
+     "file": "tests/productglobals.test.mjs",
+     "name": "in forced colours a FilterChip or a Button that is the current one is outlined like a pressed chip, and double-lined with focus"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L188",
+   "broke": "An Accordion could only hold its own open sections, so a page that keeps them in the address or in its state had to remount it to change them. It now takes open and onOpenChange, controlled, and a page that refuses a change keeps the sections as they were.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "Accordion",
+     "name": "Held by the page, it shows the ids it is given, reports each change in onOpenChange, and does not open or close by itself"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L189",
+   "broke": "A NumberInput reported a typed value only when the field was left, so figures beside it could not recalculate as the person typed. It now takes live, which reports each keystroke that gives a value the field would accept on leaving, waits on a partial, out-of-range or non-integer one, and never reformats the text while it has focus.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "NumberInput",
+     "name": "With live, each keystroke that gives a value the field would accept is reported, a partial or out-of-range one waits, and the text is never reformatted while typing"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L190",
+   "broke": "A ShareBar could not show a loss or a target: a negative part was left out and there was no way to draw a line at a value, so pages drew them over the chart by hand. A part can now be a loss (hatched, listed as Loss and printed negative, outside the shares) and the bar takes a marker (a line with a legend entry), on the parts' own scale.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "ShareBar",
+     "name": "A marker is a line at its value on the parts' own scale, with a legend entry saying what it is and its value"
+    },
+    {
+     "kind": "check",
+     "component": "ShareBar",
+     "name": "A loss is drawn hatched after the parts on the same scale, listed as Loss and printed negative, outside the shares"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
   }
  ]
 }

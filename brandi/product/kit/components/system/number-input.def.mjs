@@ -24,7 +24,8 @@ export default {
   props: [
     { name: "value", type: "number | null", doc: "The number, when the page holds it. null is empty." },
     { name: "defaultValue", type: "number | null", default: "null", doc: "The number to start with, when the NumberInput holds it." },
-    { name: "onChange", type: "(value: number | null) => void", doc: "Called on a step, an arrow key, or when a typed value is checked on leaving the field." },
+    { name: "onChange", type: "(value: number | null) => void", doc: "Called on a step, an arrow key, or when a typed value is checked on leaving the field. With live, on each keystroke too." },
+    { name: "live", type: "boolean", default: "false", doc: "Reports each keystroke through onChange as well, so figures beside the field recalculate as the person types. Only a value the field would accept on leaving is reported (or null when emptied): a partial \"-\" or \"1.\" that does not parse yet, a value out of range, or a decimal in an integer field waits for the field to be left. What is typed is never reformatted while the field has focus." },
     { name: "min", type: "number", doc: "The lowest it takes. Its step button turns off there." },
     { name: "max", type: "number", doc: "The highest it takes. Its step button turns off there." },
     { name: "step", type: "number", default: "1", doc: "How far a step button or an arrow key moves the value." },
@@ -97,9 +98,54 @@ export default {
       ),
       vals: { two: 2, twenty: 20 },
     },
+    {
+      id: "live",
+      title: "Reporting each keystroke, and on leaving only",
+      layout: "block",
+      markup: row(
+        [
+          field("Live", 'live="{{yes}}" min="{{low}}" max="{{high}}" on-change="{{heardLive}}"'),
+          field("On leaving", 'min="{{low}}" max="{{high}}" on-change="{{heardLate}}"'),
+        ].join("\n")
+      ) + `<p data-live-out="" class="type-meta text-text-muted">Live: {{liveLog}}</p><p data-late-out="" class="type-meta text-text-muted">On leaving: {{lateLog}}</p>`,
+      vals: { yes: true, low: -100, high: 100 },
+    },
   ],
-  frame: { width: 960, height: 548 },
+  state: { live: [], late: [] },
+  logic: 'liveLog: self.state.live.join(" | "), lateLog: self.state.late.join(" | "), heardLive: (v) => self.setState({ live: [...self.state.live, v === null ? "empty" : String(v)] }), heardLate: (v) => self.setState({ late: [...self.state.late, v === null ? "empty" : String(v)] })',
+  frame: { width: 960, height: 760 },
   checks: [
+    {
+      name: "With live, each keystroke that gives a value the field would accept is reported, a partial or out-of-range one waits, and the text is never reformatted while typing",
+      example: "live",
+      async run({ page, scope, expect }) {
+        const live = scope.getByRole("spinbutton", { name: "Live" })
+        const late = scope.getByRole("spinbutton", { name: "On leaving" })
+        const out = () => scope.locator("[data-live-out]").textContent()
+        await live.click()
+        await page.keyboard.type("-")
+        expect.equal(await out(), "Live: ", "a lone minus parses to nothing, so nothing is reported")
+        await page.keyboard.type("5")
+        expect.equal(await out(), "Live: -5", "-5 is reported as it is typed")
+        await page.keyboard.press("ControlOrMeta+A")
+        await page.keyboard.type("12.5")
+        expect.equal(await out(), "Live: -5 | 1 | 12 | 12.5", "each value on the way, and 12. (still 12) is not repeated")
+        expect.equal(await live.inputValue(), "12.5", "the text is as typed, not reformatted")
+        await page.keyboard.press("ControlOrMeta+A")
+        await page.keyboard.type("120")
+        expect.equal(await out(), "Live: -5 | 1 | 12 | 12.5 | 1 | 12", "120 is out of range, so it waits")
+        expect.equal(await live.inputValue(), "120", "and stays as typed")
+        await page.keyboard.press("ControlOrMeta+A")
+        await page.keyboard.press("Backspace")
+        expect.equal(await out(), "Live: -5 | 1 | 12 | 12.5 | 1 | 12 | empty", "emptied reports null")
+        // Without live nothing is reported until the field is left.
+        await late.click()
+        await page.keyboard.type("7")
+        expect.equal(await scope.locator("[data-late-out]").textContent(), "On leaving: ", "not on a keystroke")
+        await page.keyboard.press("Tab")
+        expect.equal(await scope.locator("[data-late-out]").textContent(), "On leaving: 7", "on leaving, as before")
+      },
+    },
     {
       name: "The field holds its largest value without clipping, however narrow its row (round 5)",
       example: "basics",

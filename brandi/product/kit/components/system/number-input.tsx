@@ -14,8 +14,10 @@ export interface NumberInputProps
   extends Omit<React.ComponentPropsWithoutRef<"input">, "size" | "prefix" | "value" | "defaultValue" | "onChange" | "min" | "max" | "step" | "type"> {
   value?: number | null
   defaultValue?: number | null
-  /** A number, or null when the field is empty. Called on a step, an arrow key, or when a typed value is checked. */
+  /** A number, or null when the field is empty. Called on a step, an arrow key, or when a typed value is checked; with `live`, on each keystroke too. */
   onChange?: (value: number | null) => void
+  /** Reports each keystroke as well, so figures beside the field recalculate as the person types. A value that does not parse yet ("-", "abc"), is out of range or breaks `integer` is not reported until the field is left, and the field's own text is never reformatted while it has focus. */
+  live?: boolean
   min?: number
   max?: number
   /** How far a step button or an arrow key moves the value. 1 by default. */
@@ -75,6 +77,7 @@ export const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
     value: valueProp,
     defaultValue: defaultProp = null,
     onChange,
+    live = false,
     min: minProp,
     max: maxProp,
     step: stepProp = 1,
@@ -149,6 +152,19 @@ export const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
     setText(show(next))
     if (value === undefined) setInner(next)
     if (next !== current) onChange?.(next)
+  }
+
+  // On each keystroke, when `live`: only a value the field would accept on leaving, or empty. What is typed stays as typed.
+  const report = (raw: string) => {
+    if (!live || readOnly) return
+    const typed = raw.trim() === "" ? null : parse(raw, prefix, suffix)
+    if (typed !== null && (typed !== clamp(typed) || (integer && !Number.isInteger(typed)))) return
+    if (raw.trim() !== "" && typed === null) return
+    setWrong(false)
+    field?.report(null)
+    own.current?.setCustomValidity("")
+    if (value === undefined) setInner(typed)
+    if (typed !== current) onChange?.(typed)
   }
 
   const clamp = (n: number) => Math.min(max ?? Infinity, Math.max(min ?? -Infinity, n))
@@ -244,7 +260,10 @@ export const NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
         {...rest}
         {...control.props}
         required={control.required || undefined}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => {
+          setText(event.target.value)
+          report(event.target.value)
+        }}
         onBlur={(event) => {
           if (!readOnly) check()
           onBlur?.(event)

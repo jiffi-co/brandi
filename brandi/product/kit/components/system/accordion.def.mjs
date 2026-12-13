@@ -23,7 +23,9 @@ export default {
   status: "to build",
   props: [
     { name: "items", type: "{ id: string; title: string; content: ReactNode }[]", doc: "The sections, as data. A string's content becomes a paragraph capped at the measure." },
-    { name: "defaultOpen", type: "string[]", doc: "The ids of the sections open at first." },
+    { name: "defaultOpen", type: "string[]", doc: "The ids of the sections open at first, when the component holds them." },
+    { name: "open", type: "string[]", doc: "The ids of the sections open, when the page holds them (in the address, say). Controlled: pair it with onOpenChange. Unlike Menu's open, it is not a design state." },
+    { name: "onOpenChange", type: "(open: string[]) => void", doc: "Called with the ids open after a section opens or closes." },
     { name: "headingLevel", type: "2 | 3 | 4 | 5 | 6", default: "3", doc: "Each section header's heading level, so no page skips one." },
   ],
   notes: {
@@ -54,8 +56,20 @@ export default {
       markup: `<x-import component-from-global-scope="NS.Accordion" items="{{faq}}" default-open="{{first}}"></x-import>`,
       vals: { faq: FAQ, first: ["billing"] },
     },
+    {
+      id: "controlled",
+      title: "Held by the page: the page keeps the ids open, and one that refuses a change",
+      layout: "block",
+      width: 620,
+      markup: `<div data-ids="{{openIds}}" style="display: contents;"><x-import component-from-global-scope="NS.Accordion" items="{{faq}}" open="{{openIds}}" on-open-change="{{setOpen}}"></x-import></div>
+<p data-open-out="" class="type-meta text-text-muted">{{openLabel}}</p>
+<x-import component-from-global-scope="NS.Accordion" items="{{faq}}" open="{{pinned}}" on-open-change="{{ask}}"></x-import>`,
+      vals: { faq: FAQ, pinned: ["export"] },
+    },
   ],
-  frame: { width: 960, height: 460 },
+  state: { openIds: ["invoices"], noted: "none" },
+  logic: 'openIds: self.state.openIds, setOpen: (ids) => self.setState({ openIds: ids }), openLabel: "Open: " + self.state.openIds.join(", ") + ". Last asked: " + self.state.noted, ask: (ids) => self.setState({ noted: ids.join(", ") || "nothing" })',
+  frame: { width: 960, height: 1100 },
   checks: [
     {
       name: "Each header is a button with aria-expanded inside a heading at the given level",
@@ -98,6 +112,24 @@ export default {
         expect(await focused(headers.nth(2)), "Up moves back")
         await page.keyboard.press("Home")
         expect(await focused(headers.first()), "Home goes to the first")
+      },
+    },
+    {
+      name: "Held by the page, it shows the ids it is given, reports each change in onOpenChange, and does not open or close by itself",
+      example: "controlled",
+      async run({ scope, expect }) {
+        const [mine, pinned] = await scope.locator('[data-slot="accordion"]').all()
+        const open = (root) => root.locator('[data-slot="accordion-trigger"]').evaluateAll((all) => all.filter((el) => el.getAttribute("aria-expanded") === "true").map((el) => el.textContent.trim()))
+        expect.equal((await open(mine)).join("|"), "When are invoices sent?", "it starts on the ids the page holds")
+        await mine.getByRole("button", { name: "Can I export my records?" }).click()
+        expect.equal((await open(mine)).join("|"), "When are invoices sent?|Can I export my records?", "the page took the change, so it shows")
+        expect.equal(await scope.locator("[data-open-out]").textContent(), "Open: invoices, export. Last asked: none", "onOpenChange reported the ids open")
+        await mine.getByRole("button", { name: "When are invoices sent?" }).click()
+        expect.equal((await open(mine)).join("|"), "Can I export my records?", "closing reports and shows too")
+        // The second one holds "export" open and ignores every change: a press is reported, and nothing moves.
+        await pinned.getByRole("button", { name: "How do I change the billing contact?" }).click()
+        expect.equal((await open(pinned)).join("|"), "Can I export my records?", "a page that does not update the ids keeps the sections as they were")
+        expect.equal(await scope.locator("[data-open-out]").textContent(), "Open: export. Last asked: export, billing", "the refused change was reported, with both ids")
       },
     },
     {

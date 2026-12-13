@@ -420,6 +420,8 @@ ${textureRule(tokens)}/* Loading states: under a second, people see nothing; aft
   [data-slot="tabs-trigger"][data-state="active"],
   [data-slot="table-row"][data-state="selected"],
   [data-slot="filter-chip"][aria-pressed="true"],
+  [data-slot="filter-chip"][aria-current]:not([aria-current="false"]),
+  [data-slot="button"][aria-current]:not([aria-current="false"]),
   [data-slot="section-nav-link"][aria-current="true"],
   [data-slot="dropdown-menu-item"]:focus,
   [data-slot="dropdown-menu-checkbox-item"]:focus,
@@ -433,6 +435,8 @@ ${textureRule(tokens)}/* Loading states: under a second, people see nothing; aft
   /* focus on something that is also current: a double line, so both still read */
   [data-slot="tabs-trigger"][data-state="active"]:focus-visible,
   [data-slot="filter-chip"][aria-pressed="true"]:focus-visible,
+  [data-slot="filter-chip"][aria-current]:not([aria-current="false"]):focus-visible,
+  [data-slot="button"][aria-current]:not([aria-current="false"]):focus-visible,
   [data-slot="section-nav-link"][aria-current="true"]:focus-visible {
     outline: 3px double CanvasText;
     outline-offset: 1px;

@@ -25,15 +25,28 @@ export interface FilterChipProps extends Omit<React.ComponentPropsWithoutRef<"bu
   icon?: IconName
   /** The label: what the filter keeps, in a word or two. */
   children: React.ReactNode
+  /**
+   * The chip names where the person is, not a filter they switched on: a view among views. Any value but "false" shows it as
+   * the current one (the on look, with its check) and drops aria-pressed, which would say it is a toggle as well. The page
+   * sets aria-current itself, as on a link: "page", "true", "location".
+   */
+  "aria-current"?: React.AriaAttributes["aria-current"]
+  /** How a canvas board spells aria-current: its attributes arrive camel-cased. Same as "aria-current". */
+  ariaCurrent?: React.AriaAttributes["aria-current"]
 }
 
 /** A filter over what is already on screen, pressed on and off. */
 export const FilterChip = React.forwardRef<HTMLButtonElement, FilterChipProps>(function FilterChip(
-  { selected, defaultSelected = false, onChange, count, attention = false, noun, icon, className, children, ...rest },
+  { selected, defaultSelected = false, onChange, count, attention = false, noun, icon, className, children, "aria-current": ariaCurrentProp, ariaCurrent: onBoard, ...rest },
   ref
 ) {
   const [inner, setInner] = React.useState(defaultSelected)
   const on = selected ?? inner
+  // Current is not pressed: a chip that says where the person is never also claims to be a toggle in the on state.
+  // A canvas board's attribute arrives camel-cased (ariaCurrent), as every aria- and data- attribute does.
+  const ariaCurrent = ariaCurrentProp ?? (onBoard as React.AriaAttributes["aria-current"])
+  const current = ariaCurrent !== undefined && ariaCurrent !== false && String(ariaCurrent) !== "false"
+  const shown = on || current
   const known = typeof count === "number" && Number.isFinite(count)
   const needsYou = attention && known && count > 0
   const figure = known ? formatNumber(count) : ""
@@ -63,10 +76,12 @@ export const FilterChip = React.forwardRef<HTMLButtonElement, FilterChipProps>(f
       }}
       data-slot="filter-chip"
       aria-label={spoken && textLabel ? `${textLabel}, ${spoken}` : undefined}
-      className={cn("gap-1.5 px-3", needsYou && "pr-1.5", className)}
+      aria-current={current ? ariaCurrent : undefined}
+      {...(current ? { "aria-pressed": undefined, "data-current": "true" } : {})}
+      className={cn("gap-1.5 px-3", current && "border-selected-line bg-selected-strong", needsYou && "pr-1.5", className)}
       {...rest}
     >
-      {on ? <Icon name="Check" className="size-3.5" /> : icon ? <Icon name={icon} className="size-3.5" /> : null}
+      {shown ? <Icon name="Check" className="size-3.5" /> : icon ? <Icon name={icon} className="size-3.5" /> : null}
       <span data-slot="filter-chip-label">{children}</span>
       {/* A space between the word and the count, so the visible text reads "Draft 1" and stays inside the name (WCAG 2.5.3). */}
       {known ? " " : null}

@@ -582,6 +582,15 @@ Each is a rule, then the cause that taught it. All of them come from the last bu
   strips punctuation as axe does, and a real name is what trips it.
 - **Let a product give its own sample.** SignInFields hard-coded "[name]@example.com" in the email field, which no real
   sign-in wants. `emailPlaceholder` sets it, and `""` shows none.
+- **Say where the person is with `aria-current`, not `aria-pressed`.** A FilterChip or a Button rendered as a link takes
+  `aria-current` for the current view: it shows selected (the chip with its check, the button with an edge), is outlined in forced
+  colours, and a current chip never also claims to be pressed.
+- **Hold an Accordion's open sections with `open` and `onOpenChange`** when the page keeps them. Unlike Menu's `open`, this is
+  the ids open, not a design state.
+- **Report a NumberInput on each keystroke with `live`.** Only a value the field would accept on leaving is reported; a partial
+  ("-", "1.") or out-of-range one waits, and the text is never reformatted while the field has focus.
+- **Draw a loss and a target on a ShareBar, not over it.** A part marked `loss` is hatched after the others and listed as Loss; a
+  `marker` is a line at a value with a legend entry. Both put the bar on the parts' own scale.
 - **Wrap the product's name in the lockup, never cut it.** The rail's lockup cut "Command Centre" with an ellipsis beside the mark
   at 240px, and the product stacked it by hand. The name wraps, and drops under the mark with its hairline when even two
   lines will not fit beside it.
