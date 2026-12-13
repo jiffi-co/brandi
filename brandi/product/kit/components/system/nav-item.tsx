@@ -5,6 +5,7 @@ import * as React from "react"
 import { formatNumber } from "@/lib/format"
 import type { IconName } from "@/lib/icons"
 import { useLink } from "@/lib/link"
+import { PRODUCT } from "@/lib/product"
 import { cn } from "@/lib/utils"
 
 import { Icon } from "./icon"
@@ -51,8 +52,10 @@ export interface NavItemProps {
   href: string
   /** 18px on the rail. The icons-only rail shows nothing else, so every top-level item has one. */
   icon?: IconName
-  /** The page people are on: rail-selected with a hairline, a bar in rail-text-strong, and aria-current="page". */
+  /** The page people are on: rail-selected with a hairline, a bar in rail-text-strong (or, as a fill, a heavier label), and aria-current="page". */
   current?: boolean
+  /** How the current page is marked: "bar" (a 3px marker) or "fill" (the tint alone, with a heavier label). The product's own choice (product.json, nav.current) unless a board asks. */
+  currentStyle?: "bar" | "fill"
   /** Work waiting there. Zero shows nothing. */
   count?: number
   /** The count waits on the reader: it takes the highlight and reads "3 need you". Without it the count is grey and reads "3 waiting on others". */
@@ -65,13 +68,15 @@ export interface NavItemProps {
 
 /** One destination on the rail: an icon, a label and an optional count. */
 export const NavItem = React.forwardRef<HTMLAnchorElement, NavItemProps>(function NavItem(
-  { label, href, icon, current = false, count, attention = false, sub = false, onClick, className },
+  { label, href, icon, current = false, currentStyle, count, attention = false, sub = false, onClick, className },
   ref
 ) {
   const Link = useLink()
   const { collapsed } = useRail()
   const n = toCount(count)
   const words = n ? countWords(n, attention) : ""
+  const fill = current && (currentStyle ?? PRODUCT.navCurrent) === "fill"
+  const bar = current && !fill
   // Before paint, so the menu button never draws without the count a moment after the rail has it.
   const report = React.useContext(railCountReport)
   const id = React.useId()
@@ -100,7 +105,10 @@ export const NavItem = React.forwardRef<HTMLAnchorElement, NavItemProps>(functio
         current && "bg-rail-selected text-rail-text-strong shadow-[inset_0_0_0_1px_var(--rail-line)] hover:bg-rail-selected",
         // The fill is a step off the rail, about 1.3:1, so the bar carries the state at 3:1 or more (WCAG 1.4.11):
         // rail-text-strong holds 4.5:1 on the rail and on the fill in every brand.
-        current && "before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-rail-text-strong",
+        bar && "before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-rail-text-strong",
+        // As a fill there is no bar, so the state is not carried by the tint alone: the label is heavier (!, because the
+        // type style sets its own weight), aria-current says it, and forced colours outline it by data-active.
+        fill && "font-semibold!",
         // Lined up under the label of the item above: 12px in, the 18px icon and its 10px gap.
         sub && "pl-10 @max-[160px]/rail:hidden",
         "@max-[160px]/rail:size-10 @max-[160px]/rail:min-h-10 @max-[160px]/rail:justify-center @max-[160px]/rail:p-0 @max-[160px]/rail:pointer-coarse:size-11",

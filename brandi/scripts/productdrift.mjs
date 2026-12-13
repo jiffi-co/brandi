@@ -13,7 +13,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
-import { toStarterGlobals } from './productglobals.mjs';
+import { toStarterGlobals, toSystemCss } from './productglobals.mjs';
 import { toProductCss } from './producttokens.mjs';
 import { loadDefinitions } from './productdocs.mjs';
 import { declaredFrame } from './preview.mjs';
@@ -57,6 +57,11 @@ export async function driftCheck({ productDir, starter }) {
   const globals = path.join(starter, 'app', 'globals.css');
   if (existsSync(globals) && readFileSync(globals, 'utf8') !== toStarterGlobals(tokens)) {
     add('globals', rel(productDir, globals), 'differs from what the tokens produce (a hand edit, or tokens that moved)', 'node tools/build-globals.mjs system/tokens.json app/globals.css');
+  }
+  // The scoped copy an app that moves to the system page by page imports, when the starter writes one.
+  const systemCss = path.join(starter, 'app', 'system.css');
+  if (existsSync(systemCss) && readFileSync(systemCss, 'utf8') !== toSystemCss(toStarterGlobals(tokens))) {
+    add('globals', rel(productDir, systemCss), 'differs from what the tokens produce (a hand edit, or tokens that moved)', 'brandi product starter --system-css');
   }
 
   // A written value beside a token's name in the written system: `radius-md` (15px), or | `radius-md` | 15px |.

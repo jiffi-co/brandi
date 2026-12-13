@@ -19,7 +19,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 
-import { toStarterGlobals, railIsDark } from './productglobals.mjs';
+import { toStarterGlobals, toSystemCss, railIsDark } from './productglobals.mjs';
 import { textureMove } from './producttokens.mjs';
 import { hostedFontsUrl, loadDefinitions, checkDefinition, componentReadme, previewBoard, previewPage, typesFile } from './productdocs.mjs';
 import { productMd, designMd, CONTEXT_MARKER } from './productcontext.mjs';
@@ -57,8 +57,75 @@ const RETIRED = {
 
 const sha = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
 
-/** Every file the kit carries into a starter, relative, with its hash. */
-function kitFiles(kit) {
+// Where a starter records how its kit was copied, when it was not the default, so a later --kit refresh does the same.
+export const KIT_OPTIONS = '.brandi/kit-options.json';
+
+// Files the kit's copy transforms read as text: everything else (fonts, images) is copied as it is.
+const TEXT_FILE = /\.(?:tsx?|mjs|cjs|js|json|md|css|ya?ml)$/i;
+
+/**
+ * The import alias a starter's source uses for itself. "@" is the kit's own (`@/lib/utils`); any Next app maps
+ * "@/*" to its own src/, so an app that takes the starter as source needs another, such as "@enviz/system".
+ */
+export function checkAlias(alias) {
+  if (alias === '@') return alias;
+  if (typeof alias !== 'string' || !/^@[a-z0-9][a-z0-9._-]*(\/[a-z0-9][a-z0-9._-]*)*$/.test(alias)) {
+    throw new RangeError(`alias ${JSON.stringify(alias)} must be "@" (the default) or a scope such as @acme/system: an @, then letters, digits, ".", "_" or "-", with no trailing slash`);
+  }
+  return alias;
+}
+
+// The portal content in components/ui, by file: the element each portal renders outermost, as its data-slot. A portal
+// renders into <body>, outside the wrapper that scopes system.css, so each of these carries data-system itself.
+export const PORTAL_CONTENT = {
+  'components/ui/dialog.tsx': ['dialog-overlay'],
+  'components/ui/dropdown-menu.tsx': ['dropdown-menu-content'],
+  'components/ui/hover-card.tsx': ['hover-card-content'],
+  'components/ui/popover.tsx': ['popover-content'],
+  'components/ui/select.tsx': ['select-content'],
+  'components/ui/sheet.tsx': ['sheet-overlay', 'sheet-content'],
+  'components/ui/tooltip.tsx': ['tooltip-content'],
+};
+
+/** Put data-system="" on the portal content a file names, right after its data-slot. Idempotent; loud when the kit moves. */
+export function stampPortals(rel, text) {
+  let out = text;
+  for (const slot of PORTAL_CONTENT[rel] ?? []) {
+    const anchor = new RegExp(`^([ \\t]*)data-slot="${slot}"\\n(?![ \\t]*data-system=)`, 'm');
+    if (!anchor.test(out)) {
+      if (new RegExp(`data-slot="${slot}"\\n[ \\t]*data-system=`).test(out)) continue;
+      throw new Error(`${rel}: no element with data-slot="${slot}" on a line of its own, so data-system cannot go on it. The kit moved: update PORTAL_CONTENT in productstarter.mjs.`);
+    }
+    out = out.replace(anchor, (_, indent) => `${indent}data-slot="${slot}"\n${indent}data-system=""\n`);
+  }
+  return out;
+}
+
+/** The alias written into a source file: every "@/..." in quotes or backticks. */
+export function rewriteAlias(text, alias) {
+  return alias === '@' ? text : text.replace(/(["'`])@\//g, (_, q) => `${q}${alias}/`);
+}
+
+/** What the kit's copy does to a file on the way into a starter, by its path in the kit. The default does nothing. */
+export function kitTransform({ alias = '@', systemCss = false } = {}) {
+  checkAlias(alias);
+  return (rel, text) => {
+    let out = text;
+    if (systemCss) out = stampPortals(rel, out);
+    return rewriteAlias(out, alias);
+  };
+}
+
+/** The kit's options a starter recorded last time, or the defaults. */
+export function readKitOptions(out) {
+  try {
+    const o = JSON.parse(readFileSync(path.join(out, KIT_OPTIONS), 'utf8'));
+    return { alias: o.alias ?? '@', systemCss: Boolean(o.systemCss) };
+  } catch { return { alias: '@', systemCss: false }; }
+}
+
+/** Every file the kit carries into a starter, relative, with the hash of what is written there. */
+function kitFiles(kit, transform = (_rel, text) => text) {
   const out = {};
   const walk = (dir, rel = '') => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -66,6 +133,7 @@ function kitFiles(kit) {
       if (!rel && NOT_FROM_KIT.has(entry.name)) continue;
       if (entry.name === 'node_modules' || r === 'canvas/dist') continue;
       if (entry.isDirectory()) walk(path.join(dir, entry.name), r);
+      else if (TEXT_FILE.test(entry.name)) out[r] = createHash('sha256').update(transform(r, readFileSync(path.join(dir, entry.name), 'utf8'))).digest('hex');
       else out[r] = sha(path.join(dir, entry.name));
     }
   };
@@ -73,21 +141,125 @@ function kitFiles(kit) {
   return out;
 }
 
+const closeOf = (text, open) => {
+  // The index of the brace that closes the one at `open`, past strings and comments.
+  let depth = 0;
+  for (let i = open; i < text.length; i++) {
+    const c = text[i];
+    if (c === '"' || c === "'" || c === '`') { for (i++; i < text.length && text[i] !== c; i++) if (text[i] === '\\') i++; continue; }
+    if (c === '/' && text[i + 1] === '/') { while (i < text.length && text[i] !== '\n') i++; continue; }
+    if (c === '/' && text[i + 1] === '*') { i = text.indexOf('*/', i + 2); if (i < 0) return -1; i++; continue; }
+    if (c === '{') depth++;
+    else if (c === '}' && --depth === 0) return i;
+  }
+  return -1;
+};
+
+/**
+ * next.config.ts is the kit's, and a product adds to it: an app that takes the starter as source tells Turbopack where
+ * the project root is, with `turbopack: { root: ... }` and the import it needs. A kit copy would drop both, so they are
+ * carried into the kit's file, with the comment above the block. A kit that gains its own turbopack block wins.
+ */
+export function carryNextConfig(mine, kit) {
+  if (/^\s*turbopack\s*:/m.test(kit)) return kit;
+  const at = /^[ \t]*turbopack\s*:\s*\{/m.exec(mine);
+  if (!at) return kit;
+  const open = at.index + at[0].length - 1;
+  const close = closeOf(mine, open);
+  if (close < 0) return kit;
+  const before = mine.slice(0, at.index).split('\n');
+  before.pop();
+  const comment = [];
+  while (before.length && before[before.length - 1].trim().startsWith('//')) comment.unshift(before.pop());
+  const block = [...comment, `${mine.slice(at.index, close + 1)},`].join('\n');
+  const object = /=\s*\{[ \t]*\n/.exec(kit);
+  if (!object) return kit;
+  const objClose = closeOf(kit, object.index + object[0].lastIndexOf('{'));
+  if (objClose < 0) return kit;
+  const head = kit.slice(0, objClose).replace(/\s+$/, '');
+  const needsComma = !/[,{]$/.test(head);
+  let next = `${head}${needsComma ? ',' : ''}\n${block}\n${kit.slice(objClose)}`;
+  // What the block reads from above the config: the imports it needs, and any helper the product declared there (a
+  // `const here = fileURLToPath(...)`), when the kit's file has not got them. A statement runs to the next blank line or
+  // the next one starting in column 0; the comment lines above it go with it.
+  const head2 = mine.slice(0, /^(?:export\s+)?(?:const|let|var)\s+\w+(?:\s*:\s*[\w.<>]+)?\s*=\s*\{/m.exec(mine)?.index ?? 0);
+  const chunks = [];
+  let cur = [];
+  for (const line of head2.split('\n')) {
+    if (!line.trim()) { if (cur.length) chunks.push(cur.join('\n')); cur = []; continue; }
+    if (/^(import|const|let|var|function|class|type|interface|export)\b/.test(line) && cur.some((l) => !l.trim().startsWith('//'))) { chunks.push(cur.join('\n')); cur = []; }
+    cur.push(line);
+  }
+  if (cur.length) chunks.push(cur.join('\n'));
+  const declared = (chunk) => {
+    const code = chunk.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n');
+    const imp = /^import\s+(.+?)\s+from\s+["']/s.exec(code);
+    if (imp) return imp[1].replace(/^type\s+/, '').replace(/\btype\s+/g, '').replace(/[{}*]/g, ' ').replace(/\bas\b/g, ' ').split(/[\s,]+/).filter(Boolean);
+    const decl = /^(?:export\s+)?(?:const|let|var|function|class)\s+(\w+)/.exec(code);
+    return decl ? [decl[1]] : [];
+  };
+  const wanted = new Set();
+  let text = block;
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const chunk of chunks) {
+      if (wanted.has(chunk) || next.includes(chunk) || !declared(chunk).some((n) => new RegExp(`\\b${n}\\b`).test(text))) continue;
+      wanted.add(chunk);
+      text += `\n${chunk}`;
+      grew = true;
+    }
+  }
+  const carried = chunks.filter((c) => wanted.has(c));
+  const imports = carried.filter((c) => /^import\b/m.test(c.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n')));
+  const helpers = carried.filter((c) => !imports.includes(c));
+  if (imports.length) next = `${imports.join('\n')}\n${next}`;
+  if (helpers.length) {
+    // After the last import, so the file still reads imports first.
+    const last = [...next.matchAll(/^import\b[^\n]*$/gm)].pop();
+    const at = last ? last.index + last[0].length : 0;
+    next = `${next.slice(0, at)}\n\n${helpers.join('\n')}${next.slice(at)}`;
+  }
+  return next;
+}
+
 /**
  * Copy the kit into a starter and take back what the kit has dropped since it last wrote there: a file the
  * last manifest (or the retired list) names, the kit no longer has, and nobody has changed since. A changed
  * one stays, and is reported. Returns { removed, kept }.
+ *
+ * `alias` and `systemCss` change the files on the way in (kitTransform). A product's own lines in next.config.ts
+ * (a turbopack block) are carried into the kit's file (carryNextConfig).
  */
-export function refreshKitFiles(out, kit = KIT) {
+export function refreshKitFiles(out, kit = KIT, { alias = '@', systemCss = false } = {}) {
   const manifestFile = path.join(out, KIT_MANIFEST);
   let before = {};
   try { before = JSON.parse(readFileSync(manifestFile, 'utf8')); } catch { /* none yet: a starter older than the manifest */ }
+  const transform = kitTransform({ alias, systemCss });
+  const configFile = path.join(out, 'next.config.ts');
+  const mineConfig = existsSync(configFile) ? readFileSync(configFile, 'utf8') : null;
   mkdirSync(out, { recursive: true });
   for (const entry of readdirSync(kit)) {
     if (NOT_FROM_KIT.has(entry)) continue;
     cpSync(path.join(kit, entry), path.join(out, entry), { recursive: true, force: true, filter: (src) => !src.includes(`${path.sep}node_modules`) && !src.includes(`${path.sep}canvas${path.sep}dist`) });
   }
-  const now = kitFiles(kit);
+  for (const rel of Object.keys(kitFiles(kit))) {
+    if (!TEXT_FILE.test(rel)) continue;
+    const file = path.join(out, rel);
+    const text = readFileSync(file, 'utf8');
+    const changed = transform(rel, text);
+    if (changed !== text) writeFileSync(file, changed);
+  }
+  if (mineConfig !== null && existsSync(configFile)) {
+    const carried = carryNextConfig(mineConfig, readFileSync(configFile, 'utf8'));
+    if (carried !== readFileSync(configFile, 'utf8')) writeFileSync(configFile, carried);
+  }
+  // What is recorded only when it is not the default, so a default starter is the kit's files and nothing more.
+  const optionsFile = path.join(out, KIT_OPTIONS);
+  if (alias !== '@' || systemCss) {
+    mkdirSync(path.dirname(optionsFile), { recursive: true });
+    writeFileSync(optionsFile, `${JSON.stringify({ alias, systemCss }, null, 2)}\n`);
+  } else rmSync(optionsFile, { force: true });
+  const now = kitFiles(kit, transform);
   const removed = [];
   const kept = [];
   for (const rel of new Set([...Object.keys(before), ...Object.keys(RETIRED)])) {
@@ -129,6 +301,8 @@ export function systemIdentity(config = {}, { brandName } = {}) {
   if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(namespace)) throw new RangeError(`namespace ${JSON.stringify(namespace)} must be lower case letters, digits, _ and -`);
   if (!/^[A-Z][A-Za-z0-9]*$/.test(global)) throw new RangeError(`global ${JSON.stringify(global)} must be PascalCase, such as Acme`);
   const locale = config.locale ?? 'en-AU';
+  const navCurrent = config.nav?.current ?? 'bar';
+  if (navCurrent !== 'bar' && navCurrent !== 'fill') throw new RangeError(`nav.current ${JSON.stringify(navCurrent)} must be "bar" or "fill"`);
   return {
     name,
     namespace,
@@ -139,6 +313,8 @@ export function systemIdentity(config = {}, { brandName } = {}) {
     lang: config.lang ?? locale,
     // How the product name is set in the lockup: "label" (the default) or "eyebrow" (small, bold, upper case).
     lockupName: config.lockup?.name === 'eyebrow' ? 'eyebrow' : 'label',
+    // How the rail marks the page people are on: "bar" (the default, a 3px marker) or "fill" (a tinted fill, no bar).
+    navCurrent,
     // How the brand writes a time: "11am to 10.30pm" is { minutes: ".", onTheHour: "drop", space: false }.
     time: {
       minutes: config.time?.minutes === '.' ? '.' : ':',
@@ -221,7 +397,7 @@ export function generatedFiles(tokens, identity) {
     ['system/system.json', `${JSON.stringify({ ...identity, fontsUrl: hostedFontsUrl(tokens) }, null, 2)}\n`],
     ['app/globals.css', toStarterGlobals(tokens)],
     ['lib/format-locale.js', localeModule(identity)],
-    ['lib/product.ts', `// The product's name and language, set once, and three things read off the system. \`brandi product starter\` writes this file.\n// railTone: whether the rail is dark in the light theme. The kit's rail and top bar follow the rail as it renders instead\n// (--rail-mark-on-light and --rail-mark-on-dark, which a direction's class can flip); components from an older kit read this.\n// lockupName: how the product name is set beside the mark, a brand-to-product decision.\n// avoidTags: tag tints on a hue the brand keeps off its grounds (charts.avoid), which a name's hash never lands on.\nexport const PRODUCT = { name: ${JSON.stringify(identity.name)}, lang: ${JSON.stringify(identity.lang)}, railTone: ${JSON.stringify(railTone(tokens))}, lockupName: ${JSON.stringify(identity.lockupName ?? 'label')}, avoidTags: ${JSON.stringify(tokens.meta?.avoidTags ?? [])} } as {\n  name: string\n  lang: string\n  railTone: "light" | "dark"\n  lockupName: "label" | "eyebrow"\n  avoidTags: string[]\n}\n`],
+    ['lib/product.ts', `// The product's name and language, set once, and three things read off the system. \`brandi product starter\` writes this file.\n// railTone: whether the rail is dark in the light theme. The kit's rail and top bar follow the rail as it renders instead\n// (--rail-mark-on-light and --rail-mark-on-dark, which a direction's class can flip); components from an older kit read this.\n// lockupName: how the product name is set beside the mark, a brand-to-product decision.\n// navCurrent: how the rail marks the page people are on, a 3px bar or a tinted fill (product.json, nav.current).\n// avoidTags: tag tints on a hue the brand keeps off its grounds (charts.avoid), which a name's hash never lands on.\nexport const PRODUCT = { name: ${JSON.stringify(identity.name)}, lang: ${JSON.stringify(identity.lang)}, railTone: ${JSON.stringify(railTone(tokens))}, lockupName: ${JSON.stringify(identity.lockupName ?? 'label')}, navCurrent: ${JSON.stringify(identity.navCurrent ?? 'bar')}, avoidTags: ${JSON.stringify(tokens.meta?.avoidTags ?? [])} } as {\n  name: string\n  lang: string\n  railTone: "light" | "dark"\n  lockupName: "label" | "eyebrow"\n  navCurrent: "bar" | "fill"\n  avoidTags: string[]\n}\n`],
     ['app/fonts.ts', fontsModule(tokens)],
     ['tools/build-globals.mjs', readFileSync(GLOBALS_SOURCE, 'utf8')],
   ]);
@@ -240,7 +416,7 @@ const PENDING = '.brandi/starter-pending';
  * Everything that can fail on its inputs (the generated files, the brand's marks, the texture's file) is
  * worked out before anything is written, and a failure says nothing was written.
  */
-export async function writeStarter({ out, tokens, identity, kit = KIT, refreshKit = false, fontsDir = null, platformOut = null, product = {}, brandName = null, brand = null, brandRoot = null, brandDir, productDir = null }) {
+export async function writeStarter({ out, tokens, identity, kit = KIT, refreshKit = false, alias, systemCss, fontsDir = null, platformOut = null, product = {}, brandName = null, brand = null, brandRoot = null, brandDir, productDir = null }) {
   let files;
   let src;
   let generated;
@@ -275,6 +451,14 @@ export async function writeStarter({ out, tokens, identity, kit = KIT, refreshKi
 
   const pending = path.join(out, PENDING);
   const fresh = !existsSync(path.join(out, 'package.json')) || existsSync(pending);
+  // How the kit is copied: what the caller asks for, else what this starter recorded, else the defaults. A starter's
+  // source is rewritten as it is copied, so a change of option reaches it only with the kit.
+  const recorded = readKitOptions(out);
+  const kitOptions = { alias: checkAlias(alias ?? recorded.alias), systemCss: systemCss ?? recorded.systemCss };
+  if (!fresh && !refreshKit && (kitOptions.alias !== recorded.alias || kitOptions.systemCss !== recorded.systemCss)) {
+    throw new Error(`Nothing was written to ${out}: this starter was copied with ${recorded.alias === '@' ? 'the default alias' : `--alias ${recorded.alias}`}${recorded.systemCss ? ' and --system-css' : ''}, and a change of either rewrites its source as the kit is copied. Run it again with --kit.`);
+  }
+  if (kitOptions.systemCss) files.set('app/system.css', toSystemCss(files.get('app/globals.css')));
   if (fresh || refreshKit) {
     mkdirSync(path.dirname(pending), { recursive: true });
     writeFileSync(pending, 'A starter being written. While this file is here, the next run copies the kit again.\n');
@@ -282,7 +466,7 @@ export async function writeStarter({ out, tokens, identity, kit = KIT, refreshKi
   const written = [];
   let retired = { removed: [], kept: [] };
   if (fresh || refreshKit) {
-    retired = refreshKitFiles(out, kit);
+    retired = refreshKitFiles(out, kit, kitOptions);
     for (const entry of readdirSync(kit)) if (!NOT_FROM_KIT.has(entry)) written.push(entry);
   }
   for (const [rel, content] of files) {
@@ -334,7 +518,7 @@ export async function writeStarter({ out, tokens, identity, kit = KIT, refreshKi
     written.push(rel);
   }
   rmSync(pending, { force: true });
-  return { fresh, written, kept, retired, brand: brandMarks, placeholder: Boolean(brandMarks?.placeholder) };
+  return { fresh, written, kept, retired, brand: brandMarks, placeholder: Boolean(brandMarks?.placeholder), options: kitOptions };
 }
 
 /**

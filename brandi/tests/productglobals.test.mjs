@@ -2,7 +2,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
-import { toStarterGlobals, toShadcnTheme, railMarks, SHADCN } from '../scripts/productglobals.mjs';
+import { toStarterGlobals, toSystemCss, toShadcnTheme, railMarks, SHADCN } from '../scripts/productglobals.mjs';
 import { buildProductTokens } from '../scripts/producttokens.mjs';
 import { buildSystem } from '../scripts/system.mjs';
 import { systemInputFromBrand } from '../scripts/brandfile.mjs';
@@ -114,6 +114,97 @@ describe('the file runs on its own, as a product\'s tools/build-globals.mjs', ()
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('toSystemCss: the same tokens, for an app that already has a theme', () => {
+  const sys = toSystemCss(css);
+  const bare = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '');
+  const code = bare(sys);
+  // Every rule that styles something, with the at-rules it sits in: @theme, @utility, @keyframes and @custom-variant declare, they do not select.
+  const styling = (text, inside = '') => {
+    const out = [];
+    let depth = 0, start = 0, prelude = '', from = 0;
+    for (let i = 0; i < text.length; i++) {
+      if (text[i] === '{') { if (depth === 0) { prelude = text.slice(start, i).trim(); from = i + 1; } depth++; }
+      else if (text[i] === '}' && --depth === 0) {
+        if (/^@(media|supports|layer)/.test(prelude)) out.push(...styling(text.slice(from, i), prelude));
+        else if (!prelude.startsWith('@')) out.push({ prelude, body: text.slice(from, i), inside });
+        start = i + 1;
+      }
+    }
+    return out;
+  };
+  const rules = styling(code);
+
+  test('every rule that selects anything selects under [data-system]: nothing styles html, body, * or a bare element', () => {
+    assert.ok(rules.length > 25, `the rules were found (${rules.length})`);
+    for (const r of rules) {
+      for (const sel of r.prelude.split(/,(?![^\[(]*[\])])/).map((x) => x.trim())) {
+        assert.ok(sel.includes('[data-system]'), `"${sel}" (in ${r.inside || 'the top level'}) is not scoped`);
+      }
+    }
+  });
+
+  test('it imports nothing, resets no theme namespace, and declares no @layer of its own beyond base', () => {
+    assert.doesNotMatch(code, /@import/);
+    assert.doesNotMatch(code, /--[a-z]+-\*\s*:\s*initial/);
+    assert.deepEqual([...new Set([...code.matchAll(/@layer\s+([\w-]+)/g)].map((m) => m[1]))], ['base']);
+    assert.doesNotMatch(code, /@custom-variant dark/, 'the host app\'s own dark variant stays');
+  });
+
+  test('both themes, in every form the system answers to, and a nested region that flips theme', () => {
+    for (const sel of [':root[data-system]', '[data-system][data-theme="light"]', '[data-theme="light"] [data-system]', '[data-system].dark', '.dark [data-system]', '[data-system][data-theme="dark"]', '[data-theme="dark"] [data-system]']) {
+      assert.ok(code.includes(`${sel}`), `${sel} is declared`);
+    }
+  });
+
+  test('it declares every token globals.css declares, with the same values in each theme', () => {
+    const declared = (text, openers) => {
+      const out = {};
+      for (const [name, from] of openers) {
+        const start = text.indexOf(from);
+        assert.ok(start >= 0, `${name}: ${from}`);
+        const body = text.slice(text.indexOf('{', start) + 1, text.indexOf('\n}', start));
+        out[name] = Object.fromEntries([...body.matchAll(/^\s+(--[\w.\\-]+):\s*(.+);$/gm)].map((m) => [m[1], m[2]]));
+      }
+      return out;
+    };
+    const globals = declared(css, [['light', ':root,\n[data-theme="light"] {'], ['dark', '.dark,\n[data-theme="dark"] {']]);
+    const scoped = declared(sys, [['light', ':root[data-system],\n[data-system],\n[data-system][data-theme="light"]'], ['dark', '[data-system].dark,']]);
+    assert.ok(Object.keys(globals.light).length > 60, `the light tokens were found (${Object.keys(globals.light).length})`);
+    assert.deepEqual(scoped.light, globals.light);
+    assert.deepEqual(scoped.dark, globals.dark);
+  });
+
+  test('a theme key the host app is likely to define is routed through a plain variable, which the scope sets, and the header lists it', () => {
+    const theme = code.slice(code.indexOf('@theme inline'), code.indexOf('\n}', code.indexOf('@theme inline')));
+    const keys = [...theme.matchAll(/^\s+(--(?:radius|shadow|font)-[a-z0-9-]+):\s*(.+);$/gm)];
+    assert.ok(keys.length >= 20, 'radius, shadow and font keys');
+    for (const [, key, value] of keys) {
+      assert.equal(value, `var(${key})`, `${key} reads the plain variable of its own name`);
+      assert.ok(sys.slice(0, sys.indexOf('*/')).includes(key), `the header names ${key}`);
+    }
+    // Radius 2xl to 4xl and the fonts were values of their own in globals.css: they live under the scope now.
+    const scope = /:root\[data-system\],\n\[data-system\] \{\n((?:  --(?:radius|shadow|font)-[^\n]+\n)+)\}/.exec(sys);
+    assert.ok(scope, 'a block of plain variables under the scope');
+    for (const k of ['--radius-2xl', '--radius-3xl', '--radius-4xl', '--font-sans', '--font-heading', '--font-display', '--font-mono']) assert.ok(scope[1].includes(`${k}:`), `${k} is set under the scope`);
+    assert.match(scope[1], /--radius-4xl: 9999px;/);
+  });
+
+  test('the base layer, the type utilities and the forced-colours rules come with it, the base under the scope', () => {
+    assert.match(code, /\[data-system\] \{\s*@apply font-sans;/, 'the type on the wrapper');
+    assert.match(code, /\[data-system\] :focus-visible \{\s*outline: var\(--focus-width\) solid var\(--focus\);/, 'the focus ring');
+    assert.match(code, /@utility type-heading \{/);
+    assert.match(code, /@media \(forced-colors: active\) \{\s*\[data-system\] :focus-visible \{/);
+    assert.match(code, /\[data-system\] \[data-slot="sidebar-menu-button"\]\[data-active="true"\]/, 'the rail\'s current page outlined in forced colours');
+  });
+
+  test('it follows the tokens: another primary gives another file, and globals.css it is derived from is not changed by it', () => {
+    const other = buildProductTokens(buildSystem({ primary: '#B3261E' }), { name: 'Other' });
+    assert.notEqual(toSystemCss(toStarterGlobals(other)), sys);
+    assert.equal(toStarterGlobals(tokens), css);
+    assert.throws(() => toSystemCss('/* nothing here */'), /cannot be derived/);
   });
 });
 

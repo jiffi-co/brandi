@@ -3210,6 +3210,142 @@
     "file": "skills/product-system/references/05-components.md",
     "heading": "2.3 Data in, not markup"
    }
+  },
+  {
+   "id": "L175",
+   "broke": "An app that took the starter as source resolved the starter's \"@/lib/utils\" and \"@/components/ui/*\" to its own files, because every Next app maps \"@/*\" to its own src: loudly where the app lacked a file, and silently where it had one, so a Skeleton rendered the app's classes with no error. The starter now takes an import alias (opt-in, default \"@\", output unchanged), written into the source, tsconfig paths and components.json as the kit is copied, and remembered for the next --kit.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "test",
+     "file": "tests/productstarter.test.mjs",
+     "name": "--alias @enviz/system: every \"@/\" in the starter's source, tsconfig paths, components.json and conventions reads the alias, and none is left"
+    },
+    {
+     "kind": "test",
+     "file": "tests/productstarter.test.mjs",
+     "name": "no alias, or \"@\": the starter is the kit's own files byte for byte, and no options file is written"
+    },
+    {
+     "kind": "test",
+     "file": "tests/productstarter.test.mjs",
+     "name": "the alias is remembered: a later --kit with no flag keeps it, \"--alias @\" goes back, and a change without --kit is refused with nothing written"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "An app that already has a theme"
+   }
+  },
+  {
+   "id": "L176",
+   "broke": "An app moving to the system page by page could not import the starter's globals.css, which clears the app's palette and styles html, body and *, and importing the generated tokens as they stood restyled pages that had not moved. The starter now writes app/system.css beside it on request: the same tokens scoped to [data-system], additive, with the radius, shadow and font theme keys routed through plain variables and listed in the file's header.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "test",
+     "file": "tests/productglobals.test.mjs",
+     "name": "every rule that selects anything selects under [data-system]: nothing styles html, body, * or a bare element"
+    },
+    {
+     "kind": "test",
+     "file": "tests/productglobals.test.mjs",
+     "name": "a theme key the host app is likely to define is routed through a plain variable, which the scope sets, and the header lists it"
+    },
+    {
+     "kind": "test",
+     "file": "tests/productstarter.test.mjs",
+     "name": "--system-css writes app/system.css beside globals.css, derived from the same tokens, and a default starter has no such file"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "An app that already has a theme"
+   }
+  },
+  {
+   "id": "L177",
+   "broke": "A dialog, menu, popover, select, sheet, tooltip or hover card rendered into <body>, outside the wrapper that scopes system.css, so portalled content took the host app's radius and colours while the page around it took the system's. With --system-css every portal content in components/ui carries data-system, held against the kit by a test so a portal added without it fails.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "test",
+     "file": "tests/productstarter.test.mjs",
+     "name": "every portal content in components/ui carries data-system, so what Radix renders into <body> stays in scope; and a portal the kit adds without it fails here"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "An app that already has a theme"
+   }
+  },
+  {
+   "id": "L178",
+   "broke": "The rail marked the current page with a 3px bar and nothing else, which a brand that wants a filled highlight could not change, and which the pinned detector (engine 0.1.42) reports as a side-tab warning wherever the rail shows. product.json's nav.current now takes \"fill\": the tint and hairline stay, the bar goes, and the label turns semibold so the state does not rest on a tint 1.3:1 off the rail. The default stays the bar.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "NavItem",
+     "name": "As a fill the current page has no bar, keeps the selected fill and aria-current, and its label is heavier than the others"
+    },
+    {
+     "kind": "check",
+     "component": "NavItem",
+     "name": "As a fill, keyboard focus on the current page is drawn in rail-focus over the fill, at 3:1 or more, in both themes"
+    },
+    {
+     "kind": "check",
+     "component": "NavItem",
+     "name": "As a fill the current page stays outlined in forced colours, and nothing else is outlined at rest"
+    },
+    {
+     "kind": "test",
+     "file": "tests/productstarter.test.mjs",
+     "name": "the current item on the rail is a 3px bar unless product.json says nav.current is \"fill\"; anything else is refused by name"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/02-brand-to-product.md",
+    "heading": "Where the decisions live"
+   }
+  },
+  {
+   "id": "L179",
+   "broke": "The starter command with --kit replaced next.config.ts with the kit's copy and dropped a turbopack.root line the product had added for an app that takes the starter as source, so the build picked the wrong project root until the line was put back by hand, every round. The refresh now carries the product's turbopack block, its comment and the import it reads into the kit's file.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "test",
+     "file": "tests/productstarter.test.mjs",
+     "name": "a hand-added turbopack.root, with the import it needs, survives --kit, and a second --kit does not repeat it"
+    },
+    {
+     "kind": "test",
+     "file": "tests/productstarter.test.mjs",
+     "name": "a starter that never added one gets the kit's file exactly, and a config the kit has since given its own turbopack block is not given a second"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L180",
+   "broke": "The kit pinned shadcn 4.23.1, whose dependency tree reached a vulnerable minimatch through @ts-morph/common (GHSA-c859-jr93-m5j4). The kit now pins 4.24.1.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "test",
+     "file": "tests/productstarter.test.mjs",
+     "name": "the kit's shadcn CLI is 4.24.1 or later, past the minimatch advisory it pulled in through @ts-morph/common"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "8. Versions"
+   }
   }
  ]
 }

@@ -44,7 +44,7 @@
  *                                     the starter's globals.css for Next.js, Tailwind 4 and shadcn
  *   brandi product theme [--tokens product/tokens.json] [--out product/shadcn-theme.json]
  *                                     the system as a shadcn registry:theme item, for any shadcn project
- *   brandi product starter [--out product/starter] [--kit]
+ *   brandi product starter [--out product/starter] [--kit] [--alias @scope/name] [--system-css]
  *                                     the product kit as a Next.js starter, dressed in the tokens
  *   brandi product bundle [--starter product/starter]
  *                                     the canvas bundle from the starter's own components, and
@@ -123,7 +123,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
  * reads the path as the value of --json, drops it, and silently checks the
  * whole project instead: the wrong answer, delivered confidently.
  */
-const BOOLEAN_FLAGS = new Set(['json', 'force', 'pdf', 'help', 'strict-dimensions', 'check', 'clear']);
+const BOOLEAN_FLAGS = new Set(['json', 'force', 'pdf', 'help', 'strict-dimensions', 'check', 'clear', 'system-css']);
 // Flags that may be given more than once, each time adding a value: `--url a --url b` is both pages. Any other flag
 // given twice keeps its last value, and one given once stays a plain value.
 const REPEATABLE_FLAGS = new Set(['url', 'route']);
@@ -3003,12 +3003,21 @@ const PRODUCT_USAGE = `brandi product: the product layer, for the product-system
       its URL dresses any shadcn project, whatever its primitives. The type styles
       and the rest stay in globals.css.
 
-  brandi product starter [--tokens product/tokens.json] [--out product/starter] [--kit]
+  brandi product starter [--tokens product/tokens.json] [--out product/starter] [--kit] [--alias @scope/name] [--system-css]
       Copy the product kit into a Next.js starter and write what the system owns:
       tokens, identity, globals.css, the market's locale, the product's name and
       the brand's faces. A second run rewrites only those files; --kit copies the
       kit's components and tools again too. Identity comes from product.json
-      (productName, namespace, global, locale, currency, lang, version).
+      (productName, namespace, global, locale, currency, lang, version, nav).
+      For an app that takes the starter as source and moves to it page by page:
+      --alias @acme/system writes that import prefix in place of "@/" (source,
+      tsconfig paths, components.json), so the app's own "@/" stays its own;
+      --system-css writes app/system.css beside globals.css (the same tokens,
+      scoped to [data-system], no resets) and puts data-system on the portal
+      content in components/ui. Both change the kit's files as they are copied,
+      so a change of either needs --kit, and the starter remembers them for the
+      next --kit run (--alias @ and --system-css=false go back to the defaults).
+      A turbopack block you add to next.config.ts survives --kit.
 
   brandi product bundle [--starter product/starter] [--out product]
       Build the canvas bundle from the starter's own components, then write each
@@ -3350,9 +3359,10 @@ async function cmdProduct(flags, positional) {
     let identity;
     try { identity = systemIdentity(config, { brandName: brandName ?? tokens.name?.replace(/ product system$/, '') }); } catch (e) { return fail(e.message); }
     const out = path.resolve(typeof flags.out === 'string' ? flags.out : path.join('product', 'starter'));
+    if (flags.alias === true) return fail('--alias needs the import prefix to use, such as --alias @acme/system. "@" is the default.');
     let res;
     try {
-      res = await writeStarter({ out, tokens, identity, refreshKit: Boolean(flags.kit), fontsDir: path.join(path.dirname(file), 'fonts'), platformOut: path.join(path.dirname(file), 'platform'), product: config, brandName, brand: brandRecord, brandRoot, brandDir, productDir: path.dirname(file) });
+      res = await writeStarter({ out, tokens, identity, refreshKit: Boolean(flags.kit), alias: typeof flags.alias === 'string' ? flags.alias : undefined, systemCss: flags['system-css'] === undefined ? undefined : flags['system-css'] === true || flags['system-css'] === 'true', fontsDir: path.join(path.dirname(file), 'fonts'), platformOut: path.join(path.dirname(file), 'platform'), product: config, brandName, brand: brandRecord, brandRoot, brandDir, productDir: path.dirname(file) });
     } catch (e) { return fail(e.message); }
     const rel = path.relative(process.cwd(), out);
     emit([
@@ -3371,6 +3381,7 @@ async function cmdProduct(flags, positional) {
       ...(res.brand?.notes ?? []).map((n) => `  Logo: ${n}.`),
       ...starterIllustrationLines(res.brand?.illustrations),
       '',
+      res.options.alias !== '@' || res.options.systemCss ? `Kit options: ${[res.options.alias !== '@' ? `import alias ${res.options.alias}` : '', res.options.systemCss ? 'system.css, with data-system on the portal content' : ''].filter(Boolean).join('; ')}. Remembered in ${rel}/.brandi/kit-options.json for the next --kit.` : '',
       res.fresh ? `Next: npm install in ${rel}, then \`brandi product bundle\`.` : flags.kit ? 'Copied the kit\'s components and tools again, and rewrote the generated files. Next: `brandi product bundle`.' : 'Generated files only. Pass --kit to copy the kit\'s components and tools again.',
     ].join('\n'), { ok: true, identity, fresh: res.fresh, files: res.written, kept: res.kept, retired: res.retired, starter: rel });
     return;
