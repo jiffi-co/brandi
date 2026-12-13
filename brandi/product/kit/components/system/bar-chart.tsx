@@ -272,7 +272,7 @@ function layout(
   // label where it will actually sit.
   const anchors = centres.map((c, i): "start" | "middle" | "end" => (c - widths[i] / 2 < 0 ? "start" : c + widths[i] / 2 > width ? "end" : "middle"))
   const middles = centres.map((c, i) => (anchors[i] === "start" ? widths[i] / 2 : anchors[i] === "end" ? width - widths[i] / 2 : c))
-  const xLabels = thinLabels(middles, widths).map((i) => ({ i, anchor: anchors[i], x: anchors[i] === "start" ? 0 : anchors[i] === "end" ? width : centres[i] }))
+  const xLabels = thinLabels(middles, widths, "both").map((i) => ({ i, anchor: anchors[i], x: anchors[i] === "start" ? 0 : anchors[i] === "end" ? width : centres[i] }))
 
   return {
     top,

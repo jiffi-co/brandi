@@ -75,7 +75,7 @@ export default {
       "In forced colours the bars keep their series colours, while text, gridlines and the zero line take the system's colours.",
     ],
   },
-  frame: { width: 960, height: 6700 },
+  frame: { width: 960, height: 7500 },
   // The arrival example steps through error, ready, error, so a check can prove which errors interrupt.
   state: { phase: 0, chosen: "nothing yet" },
   logic: 'chosenLine: "Chosen: " + self.state.chosen, choose: (b) => self.setState({ chosen: b.label + " / " + (b.series ?? "any") + " / " + b.value + " / " + Object.keys(b.values).join(",") }), retry: () => {}, nextPhase: () => self.setState({ phase: self.state.phase + 1 }), livePhase: ["error", "ready", "error"][Math.min(self.state.phase, 2)]',
@@ -256,8 +256,33 @@ export default {
 </x-import>
 </div>`,
     },
+    {
+      id: "axis-ends",
+      title: "Fourteen months in a narrow chart: the first and last labels stay, the ones between thin",
+      layout: "block",
+      markup: `<div style="width: 300px;"><x-import component-from-global-scope="NS.BarChart" data="{{investor}}" label-heading="Month" title="Investor chart, narrow" data-axis-ends=""></x-import></div>
+<div style="width: 720px; margin-top: 24px;"><x-import component-from-global-scope="NS.BarChart" data="{{investor}}" label-heading="Month" title="Investor chart, wide" data-axis-ends=""></x-import></div>`,
+      vals: { investor: ["Sep-26", "Oct-26", "Nov-26", "Dec-26", "Jan-27", "Feb-27", "Mar-27", "Apr-27", "May-27", "Jun-27", "Jul-27", "Aug-27", "Sep-27", "Oct-27"].map((label, i) => ({ label, value: 100 + i * 12 })) },
+    },
   ],
   checks: [
+    {
+      name: "The x axis keeps its first and last labels at any width and thins the ones between, never overlapping",
+      example: "axis-ends",
+      async run({ scope, expect }) {
+        for (const [i, wide] of [[0, false], [1, true]]) {
+          const chart = scope.locator('[data-slot="bar-chart"][data-axis-ends]').nth(i)
+          const labels = await chart.locator('svg [data-slot="chart-axis-label"]:not([data-axis])').evaluateAll((els) =>
+            els.filter((e) => /^[A-Z][a-z]{2}-\d\d$/.test(e.textContent.trim())).map((e) => { const r = e.getBoundingClientRect(); return { t: e.textContent.trim(), x: r.x, r: r.right } })
+          )
+          const texts = labels.map((l) => l.t)
+          expect.equal(texts[0], "Sep-26", `${wide ? "wide" : "narrow"}: the first label stays`)
+          expect.equal(texts[texts.length - 1], "Oct-27", `${wide ? "wide" : "narrow"}: the last label stays, not the one before it`)
+          for (let j = 1; j < labels.length; j++) expect(labels[j].x >= labels[j - 1].r + 4, `${labels[j - 1].t} and ${labels[j].t} do not touch`)
+          if (!wide) expect(texts.length < 14 && texts.length >= 2, `the narrow chart thins the labels between (${texts.join(" ")})`)
+        }
+      },
+    },
     {
       name: "A chart in another currency writes it the same on its axis, tooltip, announcement and table: A$ and US$ when asked, and the product's own when not",
       example: "money",

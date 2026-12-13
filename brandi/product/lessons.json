@@ -3888,6 +3888,22 @@
     "file": "skills/product-system/references/07-starter.md",
     "heading": "5. Pitfalls"
    }
+  },
+  {
+   "id": "L209",
+   "broke": "A BarChart thinned its x-axis labels from the start, so at a narrow width the last category lost its label: an investor chart ending Oct-27 showed Sep-27 as its last. The axis now keeps its first and last labels and thins the ones between, never touching.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "BarChart",
+     "name": "The x axis keeps its first and last labels at any width and thins the ones between, never overlapping"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
   }
  ]
 }

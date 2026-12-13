@@ -256,9 +256,26 @@ export function tickLabels(ticks: number[], style: NumberStyle, exact: NumberSty
   return new Set(labels).size === labels.length ? labels : ticks.map((t) => formatNumber(t, exact, money))
 }
 
-/** Every nth label, so neighbours keep 8px apart. `fromEnd` keeps the last one, for time running left to right. */
-export function thinLabels(centres: number[], widths: number[], fromEnd = false): number[] {
+/**
+ * Every nth label, so neighbours keep 8px apart. `fromEnd` keeps the last one, for time running left to right. `"both"` keeps the first and
+ * the last and thins the ones between: a category axis is read from its first label to its last, and losing either leaves the reader to count.
+ */
+export function thinLabels(centres: number[], widths: number[], fromEnd: boolean | "both" = false): number[] {
   const n = centres.length
+  if (fromEnd === "both") {
+    const clear = (a: number, b: number) => centres[b] - centres[a] >= (widths[a] + widths[b]) / 2 + 8
+    for (let k = 1; k <= n; k++) {
+      const shown: number[] = []
+      for (let i = 0; i < n - 1; i += k) shown.push(i)
+      // The last label is kept, so any label before it that it would touch gives way to it.
+      while (shown.length && n - 1 > shown[shown.length - 1] && !clear(shown[shown.length - 1], n - 1) && shown[shown.length - 1] !== 0) shown.pop()
+      if (n > 1) shown.push(n - 1)
+      let fits = true
+      for (let j = 1; j < shown.length && fits; j++) fits = clear(shown[j - 1], shown[j])
+      if (fits) return shown
+    }
+    return n ? [n - 1] : []
+  }
   for (let k = 1; k <= n; k++) {
     const shown: number[] = []
     for (let i = 0; i < n; i++) if ((fromEnd ? n - 1 - i : i) % k === 0) shown.push(i)
