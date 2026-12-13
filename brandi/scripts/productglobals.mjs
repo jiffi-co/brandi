@@ -431,12 +431,16 @@ ${textureRule(tokens)}/* Loading states: under a second, people see nothing; aft
     outline-offset: -2px;
   }
   /* focus on something that is also current: a double line, so both still read */
-  [data-slot="sidebar-menu-button"][data-active="true"]:focus-visible,
   [data-slot="tabs-trigger"][data-state="active"]:focus-visible,
   [data-slot="filter-chip"][aria-pressed="true"]:focus-visible,
   [data-slot="section-nav-link"][aria-current="true"]:focus-visible {
     outline: 3px double CanvasText;
     outline-offset: 1px;
+  }
+  /* the rail's list scrolls and clips a ring drawn outside an item, so its current item's double line sits inside it */
+  [data-slot="sidebar-menu-button"][data-active="true"]:focus-visible {
+    outline: 3px double CanvasText;
+    outline-offset: -3px;
   }
   /* line tabs scroll sideways, which would clip an outline drawn outside them */
   [data-slot="tabs-list"][data-variant="line"] [data-slot="tabs-trigger"]:focus-visible {

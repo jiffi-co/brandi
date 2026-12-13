@@ -72,6 +72,17 @@ describe('toStarterGlobals', () => {
     assert.match(section('@media (forced-colors: active) {'), /outline: 2px solid CanvasText;/);
   });
 
+  test("in forced colours the focus ring on the current rail item is drawn inside its box, because the rail's list scrolls and clips a ring outside it", () => {
+    const forced = css.slice(css.indexOf('@media (forced-colors: active)'));
+    const rule = /\[data-slot="sidebar-menu-button"\]\[data-active="true"\]:focus-visible[^{]*\{([^}]*)\}/.exec(forced);
+    assert.ok(rule, 'a rule for the current item with focus');
+    assert.match(rule[1], /outline: 3px double CanvasText;/, 'the double line, so both states still read');
+    const offset = /outline-offset: (-?\d+)px;/.exec(rule[1]);
+    assert.ok(offset && Number(offset[1]) <= -3, `inside the box, not outside (${offset?.[0]})`);
+    // The other states that share the double line keep theirs.
+    assert.match(forced, /\[data-slot="tabs-trigger"\]\[data-state="active"\]:focus-visible,\n\s+\[data-slot="filter-chip"\]\[aria-pressed="true"\]:focus-visible,\n\s+\[data-slot="section-nav-link"\]\[aria-current="true"\]:focus-visible \{\n\s+outline: 3px double CanvasText;\n\s+outline-offset: 1px;/);
+  });
+
   test('uses next/font\'s variable for the brand\'s faces, and the plain stack where the brand has none', () => {
     assert.match(css, /--font-sans: var\(--font-brand-sans, Karla\), ui-sans-serif/, 'the face is the variable\'s fallback, so a board without next/font still gets it');
     const noMono = buildProductTokens(buildSystem({ primary: '#1F6F4A', type: { display: 'Bitter', body: 'Karla' } }));

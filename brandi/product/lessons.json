@@ -3367,6 +3367,22 @@
     "file": "skills/product-system/references/02-brand-to-product.md",
     "heading": "Where the decisions live"
    }
+  },
+  {
+   "id": "L182",
+   "broke": "In forced colours the focus ring on the current rail item was a double line drawn 1px outside the item, though the rail's list scrolls and clips a ring outside it, and every other rail state draws its ring inside.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "test",
+     "file": "tests/productglobals.test.mjs",
+     "name": "in forced colours the focus ring on the current rail item is drawn inside its box, because the rail's list scrolls and clips a ring outside it"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "Focus, in every component"
+   }
   }
  ]
 }
