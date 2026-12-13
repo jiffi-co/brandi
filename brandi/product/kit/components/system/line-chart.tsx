@@ -73,6 +73,8 @@ export interface LineChartProps extends Omit<React.ComponentPropsWithoutRef<"div
   axisFormat?: NumberStyle
   /** The hidden table's first column heading. */
   labelHeading?: string
+  /** `none` drops the legend when the lines are named at their ends instead, so the names are not said twice. Where the end labels do not fit (a narrow chart, more than `labels` allows) the legend stays: a line is never left unnamed. */
+  legend?: "auto" | "none"
   /** Stretches of the x axis to shade, by the data's own labels: an outage, provisional days. Each is named on the chart, in the hidden table and in each point's announcement. */
   bands?: ChartBand[]
   /** Events or points on the x axis, by the data's own labels, each named the same way. With `value` the point itself is marked. */
@@ -225,6 +227,7 @@ export const LineChart = React.forwardRef<HTMLDivElement, LineChartProps>(functi
     labelHeading = "Period",
     bands,
     markers,
+    legend = "auto",
     className,
     ...rest
   },
@@ -293,7 +296,7 @@ export const LineChart = React.forwardRef<HTMLDivElement, LineChartProps>(functi
         />
       ) : (
         <>
-          {tracks.length > 1 ? <chart.Legend tracks={tracks} mark="line" /> : null}
+          {tracks.length > 1 && !(legend === "none" && geo.tags.length > 0) ? <chart.Legend tracks={tracks} mark="line" /> : null}
           <div className="relative w-full" style={{ height }}>
             <div
               data-slot="chart-plot"

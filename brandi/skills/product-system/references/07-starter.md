@@ -594,6 +594,8 @@ Each is a rule, then the cause that taught it. All of them come from the last bu
 - **Mark an outage or an event on the chart, by label.** `bands` shade a stretch and `markers` mark a point of a LineChart or
   BarChart, each by the data's own labels and each written on the chart, in the hidden table's Note column and in the point's
   announcement. The shading is not what says it: a dashed edge and the words stay in forced colours.
+- **Name lines at their ends and drop the legend with `legend: "none"`.** It goes only where the end labels are drawn; a narrow chart
+  keeps its legend, so no line is left unnamed.
 - **Put a rate over amounts on the same bars.** A BarChart series with `kind: "line"` is drawn as a line over the bars; with
   `axis: "right"` it takes its own scale and, with `format`, its own number style, and the legend says "(right axis)".
 - **Make bars choosable with `onBarActivate`**, not buttons beside the chart. Enter or Space on the bar the arrow keys are on, or a

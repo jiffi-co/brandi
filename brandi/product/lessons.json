@@ -3634,6 +3634,22 @@
     "file": "skills/product-system/references/07-starter.md",
     "heading": "5. Pitfalls"
    }
+  },
+  {
+   "id": "L195",
+   "broke": "A LineChart that named its lines at their ends still drew a legend naming them again, so every line was said twice and pages hid the legend by hand, which left a narrow chart with no names at all. legend: \"none\" now drops it only where the end labels are drawn.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "LineChart",
+     "name": "With legend none the lines are named at their ends and the legend goes; where the end labels do not fit the legend stays"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
   }
  ]
 }

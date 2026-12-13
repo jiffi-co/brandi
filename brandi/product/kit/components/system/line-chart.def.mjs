@@ -28,6 +28,7 @@ export default {
     { name: "height", type: "number", default: "240", doc: "The chart's height in px, period labels included. The legend sits above it." },
     { name: "format", type: "NumberStyle", default: '"number"', doc: "The exact style for the tooltip, the announcement and the hidden table." },
     { name: "axisFormat", type: "NumberStyle", doc: "The rounded style on the axis. Defaults to the compact form of format." },
+    { name: "legend", type: '"auto" | "none"', default: '"auto"', doc: "none drops the legend when the lines are named at their ends (labels) instead, so the names are not said twice. Where the end labels do not fit, a narrow chart or more lines than labels allows, the legend stays: a line is never left unnamed." },
     { name: "bands", type: "ChartBand[]", doc: "Stretches of the x axis to shade, by the data's own labels: { from, to, label }, an outage or provisional days. Each is drawn with a dashed edge at each end and its label written above the plot, so it never rests on the tint, and is named in the hidden table's Note column and in each point's announcement. A band on one point is a step wide. A label the data does not have is ignored." },
     { name: "markers", type: "ChartMarker[]", doc: "Events or points on the x axis, by the data's own labels: { at, label, value? }. A line with a diamond and its label above the plot; with a value, the point itself is marked. Named like a band." },
     { name: "labelHeading", type: "string", default: '"Period"', doc: "The hidden table's first column heading, such as Month." },
@@ -90,6 +91,13 @@ export default {
         noteBands: [{ from: "W4", to: "W6", label: "Outage" }, { from: "W9", label: "Provisional" }],
         noteMarkers: [{ at: "W2", label: "Launch" }, { at: "W11", label: "Price rise", value: 239 }],
       },
+    },
+    {
+      id: "direct",
+      title: "Named at the line ends with no legend, and a chart too narrow for them",
+      layout: "block",
+      markup: `<x-import component-from-global-scope="NS.LineChart" data="{{revenueYears}}" series="{{yearSeries}}" format="currency" label-heading="Month" legend="none" title="Direct labels"></x-import>
+<div style="width: 240px; margin-top: 24px;"><x-import component-from-global-scope="NS.LineChart" data="{{revenueYears}}" series="{{yearSeries}}" format="currency" label-heading="Month" legend="none" title="Too narrow"></x-import></div>`,
     },
     {
       id: "compare",
@@ -177,6 +185,17 @@ export default {
     },
   ],
   checks: [
+    {
+      name: "With legend none the lines are named at their ends and the legend goes; where the end labels do not fit the legend stays",
+      example: "direct",
+      async run({ scope, expect }) {
+        const [wide, narrow] = await scope.locator('[data-slot="line-chart"]').all()
+        expect.equal(await wide.locator('[data-slot="chart-legend"]').count(), 0, "no legend beside the end labels")
+        expect.equal((await wide.locator('[data-slot="chart-direct-label"]').allTextContents()).map((t) => t.trim()).join("|"), "This year|Last year", "each line is named at its end")
+        expect.equal(await narrow.locator('[data-slot="chart-direct-label"]').count(), 0, "too narrow for end labels")
+        expect.equal(await narrow.locator('[data-slot="chart-legend"] li').count(), 2, "so the legend stays and no line goes unnamed")
+      },
+    },
     {
       name: "A band is shaded between the points it names, edged and written above the plot, a band on one point is a step wide, and a marker is a line and a diamond with its words",
       example: "notes",
