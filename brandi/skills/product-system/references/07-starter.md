@@ -594,6 +594,9 @@ Each is a rule, then the cause that taught it. All of them come from the last bu
 - **Mark an outage or an event on the chart, by label.** `bands` shade a stretch and `markers` mark a point of a LineChart or
   BarChart, each by the data's own labels and each written on the chart, in the hidden table's Note column and in the point's
   announcement. The shading is not what says it: a dashed edge and the words stay in forced colours.
+- **Say which columns a Board card may go to with `canDrop(card, column)`.** A refusing column is left out of the Move menu and cannot
+  be dropped on; while a card is dragged it is dimmed with a not-allowed cursor and its reason (return a string) is announced. The page
+  still checks in `onMove`.
 - **Fix a money column's places with `decimals`**, not by rendering text: it reads to the cent on every row and still sorts as a number.
   Under 640px a missing number keeps its line (the column's `empty`, or a dash), so every row carries the same lines.
 - **A column's own drawing reads the same on a phone.** Under 640px a DataTable column with `render` shows the same formatted words as

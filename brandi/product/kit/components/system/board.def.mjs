@@ -80,6 +80,7 @@ export default {
   props: [
     { name: "columns", type: "{ id: string; title: string; attention?: boolean }[]", doc: "The stages, in order. attention makes a column's count the highlight, read as 3 need you." },
     { name: "cards", type: "{ id: string; column: string; title: string; meta?: string; badge?: { label: string; tone?: BadgeTone }; person?: string; href?: string }[]", doc: "The records, each naming its column. Their order in the list is their order in the column." },
+    { name: "canDrop", type: "(card: { id: string; column: string; title: string }, column: { id: string; title: string }) => boolean | string | void", doc: "Whether a column takes a card: true or nothing allows it, false refuses, a string refuses with that reason. A refusing column is left out of the card's Move menu and cannot be dropped on (the card stays where it was). While a card is dragged it is dimmed with a not-allowed cursor, and the reason is announced when the card is over it and when it is let go. A move within a column is always allowed. The page still checks in onMove: this is what the board offers, not a rule it enforces." },
     { name: "label", type: "string", required: true, doc: "Names the board for screen readers: Jobs by stage." },
     { name: "onMove", type: "(move: { id: string; column: string; index: number }) => void", doc: "Called after a card moves, by its menu or a drag. The board shows the move at once; keep it in your data here." },
     { name: "onOpen", type: "(id: string) => void", doc: "Opens a card that has no href. The title becomes its button." },
@@ -114,8 +115,17 @@ export default {
       "One state per card, as a Badge with the system's status words. A count that waits on the reader takes attention; the rest stay grey.",
     ],
   },
-  frame: { width: 1120, height: 1460 },
+  frame: { width: 1120, height: 1900 },
+  // A page's rule, built in the board's own script: no card goes to Done unless it is booked, and nothing at all goes back to To quote.
+  logic: `noDone: (card, col) => col.id === "to-quote" ? "Jobs do not go back to To quote." : col.id === "done" && card.column !== "booked" ? "Only a booked job can be done." : true`,
   examples: [
+    {
+      id: "rules",
+      title: "A board that refuses some moves: nothing goes back to To quote, and only a booked job goes to Done",
+      layout: "block",
+      markup: `<x-import component-from-global-scope="NS.Board" label="Jobs, with rules" columns="{{columns}}" cards="{{cards}}" can-drop="{{noDone}}" noun="{{jobNoun}}"></x-import>`,
+      vals: { columns, cards, jobNoun: ["job", "jobs"] },
+    },
     {
       id: "jobs",
       title: "Jobs by stage",
@@ -144,6 +154,58 @@ export default {
     },
   ],
   checks: [
+    {
+      name: "With canDrop, a refused column is left out of the card's Move menu, a drag over it shows it dimmed and not allowed and announces why, and letting go there leaves the card where it was",
+      example: "rules",
+      async run({ page, scope, expect }) {
+        // The menu: a quoted job may go to Booked (and not back to To quote, nor to Done, which wants a booked job).
+        await scope.getByRole("button", { name: "Move [Rewire the shopfront]" }).click()
+        const menu = page.getByRole("menu")
+        await menu.waitFor()
+        expect.equal((await menu.getByRole("menuitem").allInnerTexts()).map((t) => t.trim()).filter((t) => t.startsWith("Move to")).join(" | "), "Move to Booked", "only the columns that take it")
+        await page.keyboard.press("Escape")
+        await menu.waitFor({ state: "hidden" })
+        // A booked job may go to Done.
+        await scope.getByRole("button", { name: "Move [Service the boiler]" }).click()
+        await menu.waitFor()
+        const booked = (await menu.getByRole("menuitem").allInnerTexts()).map((t) => t.trim())
+        expect(booked.includes("Move to Done") && !booked.includes("Move to To quote"), `a booked job: ${booked.join(" | ")}`)
+        await page.keyboard.press("Escape")
+        await menu.waitFor({ state: "hidden" })
+        // A drag: the refused column is dimmed and not allowed while a card is over the board.
+        const card = scope.locator('[data-slot="board-card"]', { hasText: "[Rewire the shopfront]" })
+        const from = await centre(card.locator('[data-slot="board-card-meta"]'))
+        const done = await centre(scope.locator('[data-column="done"] [data-slot="board-column-empty"]'))
+        await page.mouse.move(from.x, from.y)
+        await page.mouse.down()
+        await page.mouse.move(from.x + 30, from.y + 6, { steps: 4 })
+        const state = (id) => scope.locator(`[data-column="${id}"]`).evaluate((el) => ({ refuses: el.hasAttribute("data-refuses"), opacity: getComputedStyle(el).opacity, cursor: getComputedStyle(el).cursor }))
+        expect.equal((await state("done")).refuses, true, "Done refuses a quoted job")
+        expect.equal((await state("to-quote")).refuses, true, "and so does To quote")
+        expect.equal((await state("booked")).refuses, false, "Booked takes it")
+        expect.equal((await state("done")).opacity, "0.5", "a refusing column is dimmed")
+        expect.equal((await state("done")).cursor, "not-allowed", "with a not-allowed cursor")
+        await page.mouse.move(done.x, done.y, { steps: 12 })
+        expect.equal(await scope.locator('[data-column="done"]').getAttribute("data-drop-target"), null, "it is never the drop target")
+        expect.equal(await status(scope), "Only a booked job can be done.", "the reason is announced when the card is over it")
+        await page.mouse.up()
+        expect.equal(await columnOf(scope, "[Rewire the shopfront]"), "quoted", "the card stayed in Quoted")
+        expect.equal(await status(scope), "Not moved. Only a booked job can be done.", "and it says it was not moved")
+        expect.equal(await scope.locator("[data-refuses]").count(), 0, "nothing is dimmed once the drag is over")
+      },
+    },
+    {
+      name: "Without canDrop every column takes every card, and a move within a column is never refused",
+      example: "jobs",
+      async run({ scope, page, expect }) {
+        await scope.getByRole("button", { name: "Move [Rewire the shopfront]" }).click()
+        const menu = page.getByRole("menu")
+        await menu.waitFor()
+        expect.equal((await menu.getByRole("menuitem").allInnerTexts()).map((t) => t.trim()).filter((t) => t.startsWith("Move to")).join(" | "), "Move to To quote | Move to Booked | Move to Done", "every other column")
+        await page.keyboard.press("Escape")
+        expect.equal(await scope.locator("[data-refuses]").count(), 0, "none marked")
+      },
+    },
     {
       name: "The Move menu moves a card by keyboard, the move is announced, and focus stays on the card in its new column",
       example: "jobs",

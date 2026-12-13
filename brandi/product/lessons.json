@@ -3851,6 +3851,27 @@
     "file": "skills/product-system/references/07-starter.md",
     "heading": "5. Pitfalls"
    }
+  },
+  {
+   "id": "L207",
+   "broke": "A Board offered every column in a card's Move menu and took a drop anywhere, so a pipeline offered \"Move to Overdue\" and \"Move to Undated\" which the page then refused. canDrop(card, column) leaves a refusing column out of the menu and out of the drop targets (the card stays where it was), dims it with a not-allowed cursor while a card is dragged, and announces the reason when the card is over it and when it is let go.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "Board",
+     "name": "With canDrop, a refused column is left out of the card's Move menu, a drag over it shows it dimmed and not allowed and announces why, and letting go there leaves the card where it was"
+    },
+    {
+     "kind": "check",
+     "component": "Board",
+     "name": "Without canDrop every column takes every card, and a move within a column is never refused"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
   }
  ]
 }
