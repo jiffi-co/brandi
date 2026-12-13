@@ -74,6 +74,10 @@ are not being used, and the work is generic even when it is compliant.
 **Is anything invented?** Statistics, testimonials, client logos, founding dates, customer counts.
 A bracketed placeholder is honest. A plausible-looking fabrication is not, and it will be believed.
 
+**Does it work?** On brand is not the same as usable. This check covers the brand. If the
+design-master skill is installed, run its critique on screens and flows too, and report its
+findings beside these ones.
+
 ## Reporting
 
 Rank by consequence, not by count. Three off-palette hexes in a prototype matter less than one

@@ -53,6 +53,7 @@ $A product measure --url <site>       # the brand's live shapes, for where the g
 $A product fonts                      # the brand's faces as files, from Google Fonts where it hosts them
 $A product audit                      # measure every pair a tokens file declares, in both themes
 $A product globals                    # the starter's globals.css, from the tokens
+$A product theme                      # the colours, radius and faces as a shadcn registry:theme, for any shadcn project
 $A product starter                    # the product kit as a Next.js starter, dressed in the tokens
 $A product bundle                     # the canvas bundle from the starter's components, and every card
 $A product boards                     # the boards the system draws for itself: foundations, every component, Main (--heights: authored boards too)
@@ -326,6 +327,23 @@ The system is never finished. Five modes, each a round of its own
 
 Impeccable is the craft gate. ui-ux-pro-max is the rules engine: its accessibility, forms,
 navigation, charts and stack guidance, never its style generator once a brand exists.
+
+## With design-master
+
+If the design-master skill is installed, it leads the design work on every module, page and screen
+this system builds. Without it, carry on as written.
+
+- **People and flow first.** Start each module from its Step 1: who uses the module and the flow
+  they move through. The options and states boards then cover every step, branch and dead end.
+  Fold its questions into the one Intake batch, never a second round.
+- **Its principles decide structure, density and interaction**, inside the brand. Step 4's
+  directions stay this skill's, and the brand and this system own every token.
+- **One design record.** This system's written system is the record. design-master reads it in
+  place of a separate `MASTER.md` and adds its decisions there.
+- **Its checks come before the gates.** Run its Step 6 checks on each module (the flow walk and the
+  pre-handover check) before step 7. It decides when Impeccable and ui-ux-pro-max run elsewhere,
+  but here the bar above is the floor: the craft and rules gates run as written, and design-master
+  adds checks, never removes one.
 
 ## Standing rules
 
