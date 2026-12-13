@@ -594,6 +594,8 @@ Each is a rule, then the cause that taught it. All of them come from the last bu
 - **Mark an outage or an event on the chart, by label.** `bands` shade a stretch and `markers` mark a point of a LineChart or
   BarChart, each by the data's own labels and each written on the chart, in the hidden table's Note column and in the point's
   announcement. The shading is not what says it: a dashed edge and the words stay in forced colours.
+- **Fix a money column's places with `decimals`**, not by rendering text: it reads to the cent on every row and still sorts as a number.
+  Under 640px a missing number keeps its line (the column's `empty`, or a dash), so every row carries the same lines.
 - **A column's own drawing reads the same on a phone.** Under 640px a DataTable column with `render` shows the same formatted words as
   at desktop width, and the same link on a row that opens nothing; a row that is itself a link holds no second link, so it shows the words.
 - **Point a ListRow outside with `external`.** It opens a new tab (noopener noreferrer), says so in the row's name and ends in an

@@ -3819,6 +3819,38 @@
     "file": "skills/product-system/references/07-starter.md",
     "heading": "5. Pitfalls"
    }
+  },
+  {
+   "id": "L205",
+   "broke": "A DataTable cost column read to the cent only when some row had cents, because fixed follows the rows, so a column of whole dollars read $50 and the page rendered text to force $50.00 and lost sorting. A column's decimals now sets its places (0 to 6) whatever the rows hold, the value stays a number and sorts as one, and it beats fixed.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "DataTable",
+     "name": "A column with decimals reads to that many places on every row and still sorts as a number; under 640px a missing number keeps its line, with the column's empty words or a dash"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L206",
+   "broke": "Under 640px a DataTable's list dropped the line for a missing number, so rows carried different lines and a figure's absence was invisible. A missing number, delta or progress now keeps its line, reading as the column's empty words or a dash; totals still leave it blank.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "DataTable",
+     "name": "A column with decimals reads to that many places on every row and still sorts as a number; under 640px a missing number keeps its line, with the column's empty words or a dash"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
   }
  ]
 }

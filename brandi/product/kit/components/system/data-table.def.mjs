@@ -151,6 +151,7 @@ export default {
     { name: "footer", type: "ReactNode", doc: "Under the rows, on the subtle surface: put Pagination here." },
     { name: "cue", type: "boolean", default: "false", doc: "A table that scrolls sideways fades its right edge, so the columns beyond it are seen to exist." },
     { name: "wrapHeaders", type: "boolean", default: "false", doc: "Column heads take as many lines as their words need, aligned as the column is, and the head row grows with them: a table of many narrow money columns need not scroll sideways, and no head is cut. A column with a maxWidth wraps its head without asking, since its cells already wrap. Off by default: a head is one line." },
+    { name: "decimals", type: "number", doc: "On a column's definition (number, currency or percent): always this many decimals, 0 to 6, whatever the rows hold, so 2 on a cost column reads $50.00 even when every row is whole. The value stays a number, so the column sorts as one. Beats fixed. In a column's `columns` entry, not a table prop." },
     { name: "pinFirstColumn", type: "boolean", default: "false", doc: "Pins the first column while a wide table scrolls sideways: the naming column, after the checkbox and the expander when there are any. Its cells keep the row's wash (hover, selected) over an opaque surface, so scrolled cells never show through, and a hairline marks its edge once the table scrolls. Under 640px the table is a list and there is nothing to pin." },
     { name: "emphasisRowKey", type: "string", doc: "The key of one row the others are read against (Today, in a Bear, Today, Bull table): a quiet tint on the surface-subtle ground, and a flag before its name that reads Reference row, so it is told by more than colour. Under 640px a badge says it." },
     { name: "emphasisLabel", type: "string", default: '"Reference row"', doc: "What the emphasised row is called, for its flag and its badge." },
@@ -239,7 +240,7 @@ export default {
       "Up and Down between a list and its detail is still left to the page, as the reference left it.",
     ],
   },
-  frame: { width: 960, height: 8300 },
+  frame: { width: 960, height: 9100 },
   state: { opened: "", reminded: "", retried: 0, expanded: "" },
   logic: `openedLine: self.state.opened ? "Opened " + self.state.opened + "." : "No invoice open.",
 openInvoice: (row) => self.setState({ opened: (row.client && row.client.title) || String(row.id) }),
@@ -346,6 +347,27 @@ retriedLine: self.state.retried ? "Tried again " + self.state.retried + (self.st
       markup: `<x-import component-from-global-scope="NS.DataTable" caption="Campaign rates" columns="{{rateColumns}}" rows="{{rates}}"></x-import>
 <div style="margin-top: 24px;"><x-import component-from-global-scope="NS.DataTable" caption="Campaign rates, rows that open" columns="{{rateColumns}}" rows="{{rates}}" on-row-click="{{openInvoice}}"></x-import></div>`,
       vals: { rates: [{ id: "a1", name: "[Spring]", rate: 1.8 }, { id: "a2", name: "[Autumn]", rate: 1.9 }] },
+    },
+    {
+      id: "decimals",
+      title: "A cost column that always reads to the cent, sortable, and a phone list that keeps its lines",
+      layout: "block",
+      width: 720,
+      markup: `<x-import component-from-global-scope="NS.DataTable" caption="Costs" columns="{{costColumns}}" rows="{{costs}}"></x-import>
+<div style="width: 390px; margin-top: 24px;"><x-import component-from-global-scope="NS.DataTable" caption="Costs on a phone" columns="{{costColumns}}" rows="{{costs}}"></x-import></div>`,
+      vals: {
+        costColumns: [
+          { key: "name", label: "Channel", type: "strong" },
+          { key: "cost", label: "Cost", type: "currency", decimals: 2, sortable: true, phone: "labelled" },
+          { key: "rate", label: "Rate", type: "percent", decimals: 1, empty: "n/a" },
+        ],
+        costs: [
+          { id: "a", name: "[Search]", cost: 50, rate: 1.9 },
+          { id: "b", name: "[Social]", cost: 1200, rate: null },
+          { id: "c", name: "[Email]", cost: null, rate: 2 },
+          { id: "d", name: "[Print]", cost: 450, rate: 0.5 },
+        ],
+      },
     },
     {
       id: "phone-action",
@@ -740,6 +762,27 @@ retriedLine: self.state.retried ? "Tried again " + self.state.retried + (self.st
         expect.equal(await opens.locator('[data-key="a1"] [data-slot="list-row-meta"] a').count(), 0, "with no link inside a link")
         const wide = scope.locator('[data-slot="data-table-wide"]').first()
         expect.equal((await wide.locator('tbody tr[data-key="a1"] td').nth(1).textContent()).trim(), "1.80%", "as the wide table writes it")
+      },
+    },
+    {
+      name: "A column with decimals reads to that many places on every row and still sorts as a number; under 640px a missing number keeps its line, with the column's empty words or a dash",
+      example: "decimals",
+      async run({ page, scope, expect }) {
+        const wide = scope.locator('[data-slot="data-table-wide"]').first()
+        const cost = () => wide.locator('tbody [data-slot="data-table-cell"][data-type="currency"]').allInnerTexts()
+        const money = (v) => fmt(page, v, "currency", { digits: 2, fixed: true })
+        expect.equal((await cost()).join(" | "), (await Promise.all([50, 1200, null, 450].map((v) => (v === null ? "Not set" : money(v))))).join(" | "), "every cost to the cent, though two are whole")
+        const rates = await wide.locator('tbody [data-slot="data-table-cell"][data-type="percent"]').allInnerTexts()
+        expect.equal(rates.join(" | "), "1.9% | n/a | 2.0% | 0.5%", "a percent to one decimal, a missing one in the column's words")
+        await wide.getByRole("button", { name: "Cost" }).click()
+        expect.equal((await cost()).slice(0, 3).join(" | "), (await Promise.all([50, 450, 1200].map(money))).join(" | "), "ascending by the number: 50, 450, 1200, not by the text")
+        await wide.getByRole("button", { name: "Cost" }).click()
+        expect.equal((await cost()).slice(0, 3).join(" | "), (await Promise.all([1200, 450, 50].map(money))).join(" | "), "and descending")
+        const list = scope.locator('[data-slot="data-table-list"]').nth(1)
+        const meta = (id) => list.locator(`[data-key="${id}"] [data-slot="list-row-meta"]`).evaluate((el) => el.textContent.replace(/\s+/g, " ").trim())
+        expect.equal(await meta("a"), `Cost ${await money(50)} · 1.9%`, "a row with both")
+        expect.equal(await meta("b"), `Cost ${await money(1200)} · n/a`, "a missing rate keeps its line, in the column's words")
+        expect.equal(await meta("c"), "Cost — · 2.0%", "a missing cost keeps its line, with a dash")
       },
     },
     {

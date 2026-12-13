@@ -99,6 +99,8 @@ export interface DataTableColumn {
   phone?: "meta" | "labelled" | "badge" | "action" | "hidden"
   /** A delta's number style (percent by default, points for a rate), or a progress figure's. */
   format?: NumberStyle
+  /** A number, currency or percent column that always reads to this many decimals, whatever the rows hold: 2 on a cost column reads $50.00 even when every row is whole. The number stays a number, so it sorts as one. Beats `fixed`. 0 to 6. */
+  decimals?: number
   /** A number, currency or percent column: every row carries the same decimals, the most any row needs, so the points line up. Default false: each figure is written on its own, cents only when there are cents. */
   fixed?: boolean
   /** A delta's better direction. */
@@ -371,6 +373,12 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
     const out = new Map<string, number>()
     for (const col of columns) {
       const style = typeOf(col)
+      // A set number of decimals is the column's own, whatever its rows hold, so a whole-dollar column still reads to the cent.
+      const set = numberOf(col.decimals)
+      if (set !== null && ["number", "currency", "percent"].includes(style as string)) {
+        out.set(col.key, Math.max(0, Math.min(6, Math.floor(set))))
+        continue
+      }
       if (!col.fixed || !isNumberStyle(style)) continue
       const places = columnDigits(safeRows.map((r) => numberOf(r[col.key])).filter((n): n is number => n !== null), style)
       if (places !== undefined) out.set(col.key, places)
@@ -644,17 +652,19 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
   }
 
   /** What a column reads as on the phone list's meta line: short, and nothing for a missing value. */
-  const phoneWords = (col: DataTableColumn, row: DataTableRow): string => {
+  const phoneWords = (col: DataTableColumn, row: DataTableRow, keepEmpty = false): string => {
     const type = typeOf(col)
     const value = row[col.key]
-    if (isNumberStyle(type)) return figureOf(col, value, type)
+    // On the list a missing number says so, as it does in the table, so every row carries the same lines. Totals leave it blank.
+    const none = keepEmpty ? (col.empty ?? "—") : ""
+    if (isNumberStyle(type)) return figureOf(col, value, type) || none
     if (type === "delta") {
       const n = numberOf(value)
-      return n === null ? "" : `${n > 0 ? "+" : ""}${formatNumber(n, col.format ?? "percent")}`
+      return n === null ? none : `${n > 0 ? "+" : ""}${formatNumber(n, col.format ?? "percent")}`
     }
     if (type === "progress") {
       const n = numberOf(value)
-      return n === null ? "" : formatNumber((n / (col.max && col.max > 0 ? col.max : 100)) * 100, "percent", { digits: 0 })
+      return n === null ? none : formatNumber((n / (col.max && col.max > 0 ? col.max : 100)) * 100, "percent", { digits: 0 })
     }
     // A stack keeps its second line on the phone, as it shows it at desktop width: a field folded into it is not lost.
     if (type === "stack") return isObject(value) ? [wordsOf(value.title), wordsOf(value.sub)].filter(Boolean).join(" · ") : wordsOf(value)
@@ -981,7 +991,7 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
                     if (said === "" || said === null || said === undefined || said === false) return ""
                     return col.phone === "labelled" ? <React.Fragment key={col.key}>{col.label} {said}</React.Fragment> : <React.Fragment key={col.key}>{said}</React.Fragment>
                   }
-                  const said = phoneWords(col, row)
+                  const said = phoneWords(col, row, true)
                   return said && col.phone === "labelled" ? `${col.label} ${said}` : said
                 })
                 .filter((w) => w !== "" && w !== null && w !== undefined && w !== false)
