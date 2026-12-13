@@ -802,7 +802,10 @@ export const DataTable = React.forwardRef<HTMLDivElement, DataTableProps>(functi
                     data-state={on ? "selected" : undefined}
                     data-key={key}
                     onClick={onRowPress}
-                    className={cn(rowHeight, openable && "cursor-pointer")}
+                    data-open={open || undefined}
+                    // An open row is not washed: the table's rows take the hover wash for any open control (a menu), and a row that
+                    // stays open would hold it for good, under text the wash was never solved for (the subtle second line: 4.3:1).
+                    className={cn(rowHeight, openable && "cursor-pointer", open && "not-data-[state=selected]:[--row-wash:transparent]!")}
                   >
                     {selectable ? (
                       <TableCell

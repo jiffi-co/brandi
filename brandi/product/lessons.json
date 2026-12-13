@@ -3650,6 +3650,22 @@
     "file": "skills/product-system/references/07-starter.md",
     "heading": "5. Pitfalls"
    }
+  },
+  {
+   "id": "L196",
+   "broke": "A DataTable row left open by its expander kept the hover wash for good, because the table washes any row holding an open control, and the muted second line under the name read 4.3:1 on it in dark (axe color-contrast and the detector's low-contrast, three renders each). An open row now takes no wash of its own, and a check measures the text of an open and a selected row against the row's ground in both themes.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "DataTable",
+     "name": "The text in an open row and in a selected row holds 4.5:1 on the row's own ground, in both themes"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
   }
  ]
 }

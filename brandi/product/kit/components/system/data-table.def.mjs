@@ -606,6 +606,38 @@ retriedLine: self.state.retried ? "Tried again " + self.state.retried + (self.st
       },
     },
     {
+      name: "The text in an open row and in a selected row holds 4.5:1 on the row's own ground, in both themes",
+      example: "expandable",
+      themes: ["light", "dark"],
+      async run({ page, scope, expect }) {
+        const wide = scope.locator('[data-slot="data-table-wide"]')
+        await wide.locator('tbody tr[data-key="1044"] [role="checkbox"]').click()
+        await page.mouse.move(0, 0)
+        const surface = await roleValue(page, "surface", "backgroundColor")
+        const worst = (key) =>
+          wide.locator(`tbody tr[data-key="${key}"]`).evaluate((row, surf) => {
+            const rgba = (css) => { const m = css.match(/[\d.]+/g).map(Number); return [m[0], m[1], m[2], m[3] ?? 1] }
+            const over = (top, base) => [0, 1, 2].map((k) => top[k] * top[3] + base[k] * (1 - top[3]))
+            const lum = ([r, g, b]) => { const f = (v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b) }
+            const ground = over(rgba(getComputedStyle(row).backgroundColor), rgba(surf).slice(0, 3).concat(1))
+            let low = { ratio: 99, text: "" }
+            for (const el of row.querySelectorAll("td *, td")) {
+              const own = [...el.childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim()).map((n) => n.textContent.trim()).join(" ")
+              if (!own) continue
+              const fg = rgba(getComputedStyle(el).color)
+              const [hi, lo] = [lum(over(fg, ground)), lum(ground)].sort((a, b) => b - a)
+              const ratio = (hi + 0.05) / (lo + 0.05)
+              if (ratio < low.ratio) low = { ratio, text: own }
+            }
+            return low
+          }, surface)
+        const open = await worst("1043")
+        const selected = await worst("1044")
+        expect.atLeast(Number(open.ratio.toFixed(2)), 4.5, `the open row's "${open.text}"`)
+        expect.atLeast(Number(selected.ratio.toFixed(2)), 4.5, `the selected row's "${selected.text}"`)
+      },
+    },
+    {
       name: "Under 640px the expander and every row action stay on the row, at a touch target, and the panel sits under it",
       example: "expandable-phone",
       touch: true,
