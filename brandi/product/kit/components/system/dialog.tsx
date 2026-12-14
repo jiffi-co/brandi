@@ -217,7 +217,7 @@ export const Dialog = React.forwardRef<HTMLDivElement, DialogProps>(function Dia
           data-slot="dialog-content"
           data-placement="center"
           data-inline=""
-          className={cn(dialogPanelClass, WIDTH[width], className)}
+          className={cn(dialogPanelClass, "min-w-0", WIDTH[width], className)}
         >
           <DialogHeader className="pr-10">
             <Heading id={`${ids}-title`} data-slot="dialog-title" className={dialogTitleClass}>
@@ -242,7 +242,7 @@ export const Dialog = React.forwardRef<HTMLDivElement, DialogProps>(function Dia
     <DialogRoot open={open} onOpenChange={(next) => (next ? undefined : onClose?.())}>
       <DialogContent
         ref={overlayRef}
-        className={cn(WIDTH[width], capped && "@min-[640px]:max-h-[calc(100dvh-var(--space-12))]", className)}
+        className={cn("min-w-0", WIDTH[width], capped && "@min-[640px]:max-h-[calc(100dvh-var(--space-12))]", className)}
         overlayProps={themeProps}
         onCloseAutoFocus={restoreFocus}
         onPointerDownOutside={scrimClose ? undefined : (event) => event.preventDefault()}

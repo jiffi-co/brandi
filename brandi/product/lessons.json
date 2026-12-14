@@ -3935,6 +3935,22 @@
     "file": "skills/product-system/references/07-starter.md",
     "heading": "5. Pitfalls"
    }
+  },
+  {
+   "id": "L211",
+   "broke": "A Dialog was sized by its content when a long unbroken line sat in its body: an open SQL disclosure made an Analytics pop-up 583px wide on a 390px phone, with its filters and text off the right edge, and would have pushed a wide dialog past the screen at any width. The dialog now has no minimum width of its own, so the line scrolls inside the dialog.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "Dialog",
+     "name": "No dialog is wider than the screen: a long line in its body scrolls inside it rather than widening it"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
   }
  ]
 }

@@ -663,6 +663,10 @@ Each is a rule, then the cause that taught it. All of them come from the last bu
   24px in from the screen, with the body scrolling between a fixed header and footer. A body with nothing to focus takes a tab
   stop once it scrolls. Confirmations and short forms stay 400 or 520. The Dialog width and height checks fail without it.
 
+- **A dialog has no minimum width of its own.** A Dialog sits in a grid cell, so a long unbroken line in its body (a SQL
+  query in an open disclosure) set the cell's width: 583px on a 390px phone, and past the screen at any width on a wide
+  dialog. `min-w-0` on the panel lets the line scroll inside it. The width check fails without it.
+
 ### In the brand assets
 
 - **Set an SVG's colour on its parent.** Forced colours leave an SVG's own colours alone. The
