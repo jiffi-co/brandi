@@ -658,6 +658,11 @@ Each is a rule, then the cause that taught it. All of them come from the last bu
   focus check and the Dialog second-Escape check fail without it; they failed every round of one run
   before the cause was found.
 
+- **A table or a record opens in the wide Dialog.** A table in a 720px dialog was cut off on a 2300px screen, and a dialog
+  that grows with its content pushes its title, close button and CSV action off screen. `width={1440}` is up to 1440px, held
+  24px in from the screen, with the body scrolling between a fixed header and footer. A body with nothing to focus takes a tab
+  stop once it scrolls. Confirmations and short forms stay 400 or 520. The Dialog width and height checks fail without it.
+
 ### In the brand assets
 
 - **Set an SVG's colour on its parent.** Forced colours leave an SVG's own colours alone. The

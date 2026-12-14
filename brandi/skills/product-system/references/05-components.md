@@ -1148,19 +1148,23 @@ A focused decision or a short form over the page. It is the heaviest feedback th
 last: if the action can be undone, do it and offer Undo instead.
 
 - **Contract.** `open`, and `inline` (design mode). `title`, `description`, `footer`, `footnote`.
-  `onClose`. `width` (400, 520 default, 720). `scrimClose` (`false` once a form inside has changes,
+  `onClose`. `width` (400, 520 default, 720, and 1440 for a table or a record's detail). `scrimClose` (`false` once a form inside has changes,
   so a stray click cannot lose them).
 - **Behaviour.** Focus moves in and stays. Escape, the close button and a click on the scrim cancel,
   and focus returns to what opened it. Escape closes only the top layer, so a menu inside the dialog
   closes first.
-- **Layout.** On phones it rises from the bottom, with full-width buttons.
+- **Layout.** On phones it rises from the bottom, with full-width buttons. At 1440 it is up to 1440px
+  wide, never wider than the screen less 24px each side and never taller than the screen less 24px
+  top and bottom: the title, close button and footer (a CSV action, say) stay on screen while the
+  body scrolls between them.
 - **Rules.** A confirmation is a question with the thing and the count ("Delete 3 draft
   invoices?"). The primary repeats the verb with the count ("Delete 3 invoices"). Destructive
   confirms use `danger-solid`. A change to a customer's account shows the before and after, and says
   what is recorded. Up to five fields fit a dialog; longer edits take a Sheet or a page. Never a
-  dialog on a dialog.
+  dialog on a dialog. Width 1440 is for a table or a record's detail; confirmations and short forms
+  stay 400 or 520.
 - **Review.** It neither trapped nor returned focus (round 1). The starter's backdrop blur came out
-  (round 4).
+  (round 4). A table in a 720px dialog was cut off on a 2300px screen (width 1440).
 
 #### Sheet
 

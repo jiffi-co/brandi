@@ -22,6 +22,10 @@ const luminance = (rgb) => {
   return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
 }
 
+// A table's worth of rows and a long record, as plain markup, for the wide dialog's examples.
+const tableRows = (count) => Array.from({ length: count }, (_, i) => `<div style="display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px;"><span>Invoice ${1000 + i}</span><span>Paid</span><span>[Northside Dental]</span><span>$${400 + i * 7}.00</span><span>12 Mar 2026</span><span>Card</span></div>`).join("")
+const longRecord = Array.from({ length: 40 }, (_, i) => `<p style="margin: 0;">Note ${i + 1}, a line of the record that scrolls inside the body.</p>`).join("")
+
 export default {
   name: "Dialog",
   group: "Overlays",
@@ -35,7 +39,7 @@ export default {
     { name: "footer", type: "ReactNode", doc: "The buttons, secondary then primary. On a canvas, built in the board's script." },
     { name: "footnote", type: "ReactNode", doc: "One line beside the buttons, such as what is recorded." },
     { name: "onClose", type: "() => void", doc: "Escape, the close button and a click on the scrim call it." },
-    { name: "width", type: "400 | 520 | 720", default: "520", doc: "Its widest. Full width under 640px, where it rises from the bottom." },
+    { name: "width", type: "400 | 520 | 720 | 1440", default: "520", doc: "Its widest. 1440 is for a table or a record's detail: it never runs wider than the screen less 24px each side, is never taller than the screen less 24px top and bottom, and keeps its title, close button and footer in view while the body scrolls. Full width under 640px, where it rises from the bottom." },
     { name: "scrimClose", type: "boolean", default: "true", doc: "false once a form inside has changes, so a stray click cannot lose them. Escape still closes it." },
     { name: "headingLevel", type: "2 | 3 | 4", default: "2", doc: "The title's heading level, so no page or board skips one." },
     { name: "returnFocus", type: "RefObject<HTMLElement>", doc: "Where focus goes on close when nothing had focus as it opened, such as a dialog a shortcut opened." },
@@ -52,6 +56,7 @@ export default {
     Layout: [
       "Centred over the scrim on a wide screen. Under 640px of screen it rises from the bottom, full width, with its buttons stacked full width in reading order and clear of the phone's safe area.",
       "Drawn in place, it measures its container instead, so a phone-width board shows the phone form.",
+      "At 1440 it is up to 1440px wide and never wider than the screen less 24px each side, and no taller than the screen less 24px top and bottom. The title, the close button and the footer stay on screen while the body scrolls between them, and a body with nothing to focus takes a tab stop once it scrolls, so the keyboard can reach the rest. Under 640px it is the same sheet from the bottom as the others.",
     ],
     Copy: [
       "The primary repeats the verb with the count: Delete 3 invoices. Never OK or Yes.",
@@ -61,8 +66,9 @@ export default {
       "It is the heaviest feedback there is, so it comes last: if the action can be undone, do it and offer Undo instead.",
       "A destructive confirm uses danger-solid. A change to a customer's account shows the before and after, and says what is recorded.",
       "Up to five fields fit a dialog; longer edits take a Sheet or a page. Never a dialog on a dialog.",
+      "Width 1440 is for a table or a record's detail. Confirmations and short forms stay 400 or 520. Put the table's own scroll inside the body, and pin its first column when it still runs wider than the dialog.",
     ],
-    Review: ["It neither trapped nor returned focus (round 1).", "The starter's backdrop blur came out (round 4)."],
+    Review: ["It neither trapped nor returned focus (round 1).", "The starter's backdrop blur came out (round 4).", "A table in a 720px dialog was cut off on a 2300px screen, so there was nowhere wide enough to open rows (width 1440)."],
   },
   frame: { width: 960, height: 960 },
   examples: [
@@ -87,6 +93,22 @@ export default {
       title: "On a phone",
       width: 375,
       markup: `<x-import component-from-global-scope="NS.Dialog" inline="{{yes}}" heading-level="{{h3}}" title="Discard your changes?" description="Your edits to [Invoice 1042] have not been saved." footer="{{ui.discardFooter}}"></x-import>`,
+    },
+    {
+      id: "wide",
+      title: "A wide dialog for a table, with its action in the footer",
+      width: 1440,
+      markup: `<x-import component-from-global-scope="NS.Dialog" inline="{{yes}}" heading-level="{{h3}}" width="{{w1440}}" title="Invoices for [Northside Dental]" description="Every invoice behind the 12 March total." footer="{{ui.wideFooter}}"><div style="display: grid; gap: 12px;">${tableRows(8)}</div></x-import>`,
+      vals: { yes: true, h3: 3, w1440: 1440 },
+    },
+    {
+      id: "wide-live",
+      title: "Open a wide one",
+      markup: `<x-import component-from-global-scope="NS.Button" id="dialog-rows-button" icon="Table2" on-click="{{openWide}}">Show the rows</x-import>
+<x-import component-from-global-scope="NS.Dialog" open="{{wide}}" on-close="{{closeWide}}" width="{{w1440}}" title="Invoices for [Northside Dental]" description="Every invoice behind the 12 March total." footer="{{ui.wideFooter}}"><div style="display: grid; gap: 12px;">${tableRows(40)}</div></x-import>
+<x-import component-from-global-scope="NS.Button" icon="Pencil" on-click="{{openTall}}">Show the long note</x-import>
+<x-import component-from-global-scope="NS.Dialog" open="{{tall}}" on-close="{{closeTall}}" width="{{w1440}}" title="A record with a long note" footer="{{ui.tallFooter}}"><div style="display: grid; gap: 12px;">${longRecord}</div></x-import>`,
+      vals: { w1440: 1440 },
     },
     {
       id: "live",
@@ -115,7 +137,7 @@ export default {
       },
     },
   ],
-  state: { share: false, edit: false, blind: false },
+  state: { share: false, edit: false, blind: false, wide: false, tall: false },
   logic: `ui: (() => {
     const A = ${ns};
     const h = React.createElement;
@@ -127,11 +149,19 @@ export default {
       shareFooter: h(A.Button, { variant: "primary", onClick: () => self.setState({ share: false }) }, "Done"),
       editFooter: h(F, null, h(A.Button, { onClick: () => self.setState({ edit: false }) }, "Cancel"), h(A.Button, { variant: "primary", onClick: () => self.setState({ edit: false }) }, "Save reference")),
       blindFooter: h(A.Button, { variant: "primary", onClick: () => self.setState({ blind: false }) }, "Done"),
+      wideFooter: h(F, null, h(A.Button, { icon: "Download" }, "Download CSV"), h(A.Button, { variant: "primary", onClick: () => self.setState({ wide: false }) }, "Done")),
+      tallFooter: h(A.Button, { variant: "primary", onClick: () => self.setState({ tall: false }) }, "Done"),
     };
   })(),
   share: self.state.share,
   edit: self.state.edit,
   blind: self.state.blind,
+  wide: self.state.wide,
+  tall: self.state.tall,
+  openWide: () => self.setState({ wide: true }),
+  closeWide: () => self.setState({ wide: false }),
+  openTall: () => self.setState({ tall: true }),
+  closeTall: () => self.setState({ tall: false }),
   openShare: () => self.setState({ share: true }),
   closeShare: () => self.setState({ share: false }),
   openEdit: () => self.setState({ edit: true }),
@@ -332,6 +362,91 @@ export default {
       touch: true,
       async run({ scope, expect }) {
         for (const button of await scope.getByRole("button").all()) expect.atLeast((await button.boundingBox()).height, 40, `${await button.textContent() || "Close"} height`)
+      },
+    },
+    {
+      name: "A wide dialog is up to 1440px wide, and on a narrower screen stops 24px short of each edge",
+      example: "wide-live",
+      viewport: { width: 1800, height: 900 },
+      async run({ page, scope, expect }) {
+        await scope.getByRole("button", { name: "Show the rows" }).click()
+        const dialog = page.getByRole("dialog", { name: "Invoices for [Northside Dental]" })
+        await ready(dialog)
+        await settled(dialog)
+        const box = await dialog.boundingBox()
+        expect(Math.abs(box.width - 1440) <= 1, `on a wide screen it is 1440px (${box.width}px)`)
+        expect(Math.abs(box.x - (1800 - box.width) / 2) <= 1, "centred")
+        await page.setViewportSize({ width: 1100, height: 900 })
+        await page.waitForFunction(() => document.querySelector("[role=dialog]").getBoundingClientRect().width < 1100)
+        const narrow = await dialog.boundingBox()
+        expect(Math.abs(narrow.x - 24) <= 1 && Math.abs(narrow.width - (1100 - 48)) <= 1, `at 1100px it runs 24px in from each edge (x ${narrow.x}, ${narrow.width}px wide)`)
+      },
+    },
+    {
+      name: "A wide dialog is never taller than the screen less 24px top and bottom, and its title, close button and footer stay on screen while the body scrolls",
+      example: "wide-live",
+      viewport: { width: 1440, height: 700 },
+      async run({ page, scope, expect }) {
+        await scope.getByRole("button", { name: "Show the rows" }).click()
+        const dialog = page.getByRole("dialog", { name: "Invoices for [Northside Dental]" })
+        await ready(dialog)
+        await settled(dialog)
+        const box = await dialog.boundingBox()
+        expect(box.height <= 700 - 48 + 1, `it is no taller than the screen less 48px (${box.height}px)`)
+        expect(box.y >= 23 && box.y + box.height <= 700 - 23, `it sits inside the 24px inset (top ${box.y}, bottom ${box.y + box.height})`)
+        const body = dialog.locator("[data-slot=dialog-body]")
+        const scrolls = await body.evaluate((el) => el.scrollHeight > el.clientHeight + 1 && ["auto", "scroll"].includes(getComputedStyle(el).overflowY))
+        expect(scrolls, "the body scrolls inside the dialog")
+        const marks = () => Promise.all([dialog.getByRole("heading").boundingBox(), dialog.getByRole("button", { name: "Close" }).boundingBox(), dialog.getByRole("button", { name: "Download CSV" }).boundingBox()])
+        const before = await marks()
+        await body.evaluate((el) => { el.scrollTop = el.scrollHeight })
+        const after = await marks()
+        expect(after.every((m, i) => Math.abs(m.y - before[i].y) < 1), "the title, close button and CSV button have not moved")
+        expect(after.every((m) => m.y >= 0 && m.y + m.height <= 700), "all three are on screen with the body scrolled to its end")
+        const last = await body.evaluate((el) => { const kids = el.firstElementChild.lastElementChild.getBoundingClientRect(); const own = el.getBoundingClientRect(); return kids.bottom <= own.bottom + 1 })
+        expect(last, "the last row can be scrolled into view")
+      },
+    },
+    {
+      name: "A wide dialog's body with nothing to focus takes a tab stop once it scrolls, so a keyboard can scroll it",
+      example: "wide-live",
+      viewport: { width: 1440, height: 700 },
+      async run({ page, scope, expect }) {
+        await scope.getByRole("button", { name: "Show the long note" }).click()
+        const dialog = page.getByRole("dialog", { name: "A record with a long note" })
+        await ready(dialog)
+        await settled(dialog)
+        const body = dialog.locator("[data-slot=dialog-body]")
+        await page.waitForFunction(() => document.querySelector("[role=dialog][data-state=open] [data-slot=dialog-body]")?.tabIndex === 0)
+        await body.focus()
+        await page.keyboard.press("PageDown")
+        const moved = await page.waitForFunction(() => document.querySelector("[role=dialog][data-state=open] [data-slot=dialog-body]").scrollTop > 0, null, { timeout: 3000 }).then(() => true, () => false)
+        expect(moved, "PageDown scrolls the body")
+        await page.setViewportSize({ width: 1440, height: 1800 })
+        await page.waitForFunction(() => document.querySelector("[role=dialog][data-state=open] [data-slot=dialog-body]")?.getAttribute("tabindex") === null)
+      },
+    },
+    {
+      name: "On a phone a wide dialog rises from the bottom, full width, as the others do",
+      example: "wide-live",
+      touch: true,
+      viewport: { width: 390, height: 844 },
+      async run({ page, scope, expect }) {
+        await scope.getByRole("button", { name: "Show the rows" }).click()
+        const dialog = page.getByRole("dialog", { name: "Invoices for [Northside Dental]" })
+        await ready(dialog)
+        await settled(dialog)
+        const box = await dialog.boundingBox()
+        expect(Math.abs(box.width - 390) <= 1, `it is full width (${box.width}px)`)
+        const reach = await dialog.evaluate(async (el) => {
+          const overlay = el.closest("[data-slot=dialog-overlay]") ?? el.parentElement.parentElement
+          overlay.scrollTop = overlay.scrollHeight
+          await new Promise((done) => requestAnimationFrame(done))
+          return Math.round(el.getBoundingClientRect().bottom)
+        })
+        expect(Math.abs(reach - 844) <= 1, `scrolled to its end, it sits on the bottom edge (bottom at ${reach})`)
+        const maxHeight = await dialog.evaluate((el) => getComputedStyle(el).maxHeight)
+        expect.equal(maxHeight, "none", "the phone form has no height cap, as the others have none")
       },
     },
     {

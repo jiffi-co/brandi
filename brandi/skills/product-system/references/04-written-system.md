@@ -538,6 +538,9 @@ change the content. Each pattern is drawn on the canvas with the real components
 - **Overlays.**
   - Dialogs for confirmations of things that can't be undone, and for short forms. Never a dialog
     on a dialog.
+  - A wide Dialog (1440) for a table or a record's detail. It stops 24px short of the screen's
+    edges, keeps its title, close button and actions in view while the body scrolls, and leaves
+    confirmations and short forms at 400 or 520.
   - Sheets for a record or an edit beside the list. A sheet may open a confirmation.
   - Menus for actions on one thing, destructive items last.
   - The command menu to jump, act or ask from anywhere.
@@ -550,6 +553,10 @@ change the content. Each pattern is drawn on the canvas with the real components
   Segmented controls for views of the same content. Side navigation for a long settings page.
   Breadcrumbs from two levels deep. The URL holds the state people would share: the tab, filters,
   sort, page and open record. Rail counts mean work.
+- **Layout.** Console pages fill the content area, with no page-level max width. Prose holds its
+  reading measure and a form holds its own width, inside the full-width page. A page cap hides
+  itself at the size most checks run at, where the content area is about 1200px, so a page is
+  measured at 1920 and 2304 as well as 1440.
 - **Screen sizes.** A table, Width | What changes, from `03-fundamentals-first.md`. The shell
   measures its own width, so a canvas board, a split view and a browser tab of the same width look
   the same.

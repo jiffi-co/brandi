@@ -3904,6 +3904,37 @@
     "file": "skills/product-system/references/07-starter.md",
     "heading": "5. Pitfalls"
    }
+  },
+  {
+   "id": "L210",
+   "broke": "Every pop-up that held a table used Dialog at 720px, the widest size, so on a 2300px screen its table was cut off on the right and nothing wider existed. Dialog now has width 1440 for a table or a record's detail: never wider than the screen less 24px each side, never taller than the screen less 24px top and bottom, with the title, close button and footer in view while the body scrolls between them, and a tab stop on a body that scrolls with nothing to focus. Phones are unchanged. The written system also says console pages fill the content area with no page-level max width, because a page cap hides itself at 1440.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "Dialog",
+     "name": "A wide dialog is up to 1440px wide, and on a narrower screen stops 24px short of each edge"
+    },
+    {
+     "kind": "check",
+     "component": "Dialog",
+     "name": "A wide dialog is never taller than the screen less 24px top and bottom, and its title, close button and footer stay on screen while the body scrolls"
+    },
+    {
+     "kind": "check",
+     "component": "Dialog",
+     "name": "A wide dialog's body with nothing to focus takes a tab stop once it scrolls, so a keyboard can scroll it"
+    },
+    {
+     "kind": "check",
+     "component": "Dialog",
+     "name": "On a phone a wide dialog rises from the bottom, full width, as the others do"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
   }
  ]
 }

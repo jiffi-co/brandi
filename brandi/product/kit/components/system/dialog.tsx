@@ -20,10 +20,10 @@ import { cn } from "@/lib/utils"
 
 import { Icon } from "./icon"
 
-export type DialogWidth = 400 | 520 | 720
+export type DialogWidth = 400 | 520 | 720 | 1440
 export type OverlayHeadingLevel = 2 | 3 | 4
 
-const WIDTH: Record<DialogWidth, string> = { 400: "max-w-[400px]", 520: "max-w-[520px]", 720: "max-w-[720px]" }
+const WIDTH: Record<DialogWidth, string> = { 400: "max-w-[400px]", 520: "max-w-[520px]", 720: "max-w-[720px]", 1440: "max-w-[1440px]" }
 
 /** "light" or "dark", from the nearest element that sets a theme, by data-theme (Root) or by class (next-themes). */
 function themeOf(el: Element | null | undefined): "light" | "dark" | undefined {
@@ -134,7 +134,11 @@ export interface DialogProps {
   footnote?: React.ReactNode
   /** Escape, the close button and a click on the scrim call it. */
   onClose?: () => void
-  /** 400, 520 or 720px. Full width under 640px, where it rises from the bottom. */
+  /**
+   * 400, 520, 720 or 1440px. 1440 is for a table or a record's detail: never wider than the screen less 24px each side,
+   * never taller than the screen less 24px top and bottom, with the title, close button and footer kept in view while the
+   * body scrolls. Confirmations and short forms stay 400 or 520. Full width under 640px, where it rises from the bottom.
+   */
   width?: DialogWidth
   /** `false` once a form inside has changes, so a stray click cannot lose them. Escape still closes it. */
   scrimClose?: boolean
@@ -143,6 +147,28 @@ export interface DialogProps {
   returnFocus?: React.RefObject<HTMLElement | null>
   children?: React.ReactNode
   className?: string
+}
+
+const TABBABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])'
+
+/**
+ * A wide dialog's body scrolls inside the dialog, so a body with nothing in it to focus needs a tab stop of its
+ * own once it scrolls, or a keyboard cannot reach the rest of it. Taken and given back as the body's size changes.
+ */
+function useScrollStop(body: HTMLElement | null, on: boolean) {
+  React.useEffect(() => {
+    if (!on || !body) return
+    const sync = () => {
+      const scrolls = body.scrollHeight > body.clientHeight + 1 && !body.querySelector(TABBABLE)
+      if (scrolls) body.setAttribute("tabindex", "0")
+      else body.removeAttribute("tabindex")
+    }
+    sync()
+    const observer = new ResizeObserver(sync)
+    observer.observe(body)
+    if (body.firstElementChild) observer.observe(body.firstElementChild)
+    return () => observer.disconnect()
+  }, [body, on])
 }
 
 /** A focused decision or a short form over the page. If the action can be undone, do it and offer Undo instead. */
@@ -154,16 +180,25 @@ export const Dialog = React.forwardRef<HTMLDivElement, DialogProps>(function Dia
   const overlayRef = useMergedRef<HTMLElement>(ref as React.Ref<HTMLElement>, contentRef)
   const ids = React.useId()
   const Heading = `h${headingLevel}` as const
+  // The wide size caps its height at the screen less the scrim's 24px inset, and scrolls its body between the header and the footer.
+  const wide = width === 1440
+  const capped = wide && !inline
+  const [body, setBody] = React.useState<HTMLElement | null>(null)
+  useScrollStop(body, capped)
 
   const rest = (
     <>
       {children !== undefined && children !== null ? (
-        <div data-slot="dialog-body" className="mt-4 type-body text-text">
+        <div
+          ref={setBody}
+          data-slot="dialog-body"
+          className={cn("mt-4 type-body text-text", capped && "@min-[640px]:-mx-2 @min-[640px]:min-h-0 @min-[640px]:flex-1 @min-[640px]:overflow-y-auto @min-[640px]:px-2 focus-visible:outline-offset-[-2px]")}
+        >
           {children}
         </div>
       ) : null}
       {footer || footnote ? (
-        <div data-slot="dialog-actions" className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-3 @max-[639px]:flex-col @max-[639px]:items-stretch">
+        <div data-slot="dialog-actions" className="mt-6 flex shrink-0 flex-wrap items-center gap-x-4 gap-y-3 @max-[639px]:flex-col @max-[639px]:items-stretch">
           {footnote ? <p className="min-w-0 flex-1 type-meta text-pretty text-text-muted">{footnote}</p> : null}
           {footer ? <DialogFooter className="ml-auto @max-[639px]:ml-0">{footer}</DialogFooter> : null}
         </div>
@@ -207,7 +242,7 @@ export const Dialog = React.forwardRef<HTMLDivElement, DialogProps>(function Dia
     <DialogRoot open={open} onOpenChange={(next) => (next ? undefined : onClose?.())}>
       <DialogContent
         ref={overlayRef}
-        className={cn(WIDTH[width], className)}
+        className={cn(WIDTH[width], capped && "@min-[640px]:max-h-[calc(100dvh-var(--space-12))]", className)}
         overlayProps={themeProps}
         onCloseAutoFocus={restoreFocus}
         onPointerDownOutside={scrimClose ? undefined : (event) => event.preventDefault()}
