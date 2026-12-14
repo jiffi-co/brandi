@@ -18,7 +18,7 @@ import {
 import { useMergedRef } from "@/lib/refs"
 import { cn } from "@/lib/utils"
 
-import { useOverlayOpener, type OverlayHeadingLevel } from "./dialog"
+import { useOverlayOpener, useTabScrollsIntoView, type OverlayHeadingLevel } from "./dialog"
 import { Icon } from "./icon"
 
 export interface SheetProps {
@@ -52,6 +52,7 @@ export const Sheet = React.forwardRef<HTMLDivElement, SheetProps>(function Sheet
   const ids = React.useId()
   const titleRef = React.useRef<HTMLHeadingElement | null>(null)
   const Heading = `h${headingLevel}` as const
+  const tabScroll = useTabScrollsIntoView()
 
   // The body scrolls between a fixed header and footer, so the actions never leave the screen.
   const rest = (
@@ -104,6 +105,7 @@ export const Sheet = React.forwardRef<HTMLDivElement, SheetProps>(function Sheet
         style={{ maxWidth: width }}
         overlayProps={themeProps}
         onCloseAutoFocus={restoreFocus}
+        {...tabScroll}
         // Focus lands on the title, not the first button: a record's footer often starts with a
         // destructive action, and a screen reader hears the record's name first. Tab then moves on.
         onOpenAutoFocus={(event) => {

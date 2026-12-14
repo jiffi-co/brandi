@@ -3904,6 +3904,100 @@
     "file": "skills/product-system/references/07-starter.md",
     "heading": "5. Pitfalls"
    }
+  },
+  {
+   "id": "L210",
+   "broke": "Every pop-up that held a table used Dialog at 720px, the widest size, so on a 2300px screen its table was cut off on the right and nothing wider existed. Dialog now has width 1440 for a table or a record's detail: never wider than the screen less 24px each side, never taller than the screen less 24px top and bottom, with the title, close button and footer in view while the body scrolls between them, and a tab stop on a body that scrolls with nothing to focus. Phones are unchanged. The written system also says console pages fill the content area with no page-level max width, because a page cap hides itself at 1440.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "Dialog",
+     "name": "A wide dialog is up to 1440px wide, and on a narrower screen stops 24px short of each edge"
+    },
+    {
+     "kind": "check",
+     "component": "Dialog",
+     "name": "A wide dialog is never taller than the screen less 24px top and bottom, and its title, close button and footer stay on screen while the body scrolls"
+    },
+    {
+     "kind": "check",
+     "component": "Dialog",
+     "name": "A wide dialog's body with nothing to focus takes a tab stop once it scrolls, so a keyboard can scroll it"
+    },
+    {
+     "kind": "check",
+     "component": "Dialog",
+     "name": "On a phone a wide dialog rises from the bottom, full width, as the others do"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L211",
+   "broke": "A Dialog was sized by its content when a long unbroken line sat in its body: an open SQL disclosure made an Analytics pop-up 583px wide on a 390px phone, with its filters and text off the right edge, and would have pushed a wide dialog past the screen at any width. The dialog now has no minimum width of its own, so the line scrolls inside the dialog.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "Dialog",
+     "name": "No dialog is wider than the screen: a long line in its body scrolls inside it rather than widening it"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L212",
+   "broke": "A wide dialog's scrolling body clipped its rows hard under the header with nothing to say it scrolled. The body now takes a rule above and below it (the system's line colour) while it scrolls, and none when it fits. A check also holds that tabbing down a long body never leaves the focused row under the header or footer (WCAG 2.2 focus not obscured), which the layout already guaranteed because the header and footer sit outside the scroll.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "Dialog",
+     "name": "A wide dialog's body is ruled off from the header and footer while it scrolls, and not when it does not"
+    },
+    {
+     "kind": "check",
+     "component": "Dialog",
+     "name": "Tabbing down a long wide dialog never leaves the focused row under the header or footer"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
+  },
+  {
+   "id": "L213",
+   "broke": "Tab onto a control below the fold of a Dialog or Sheet did not scroll it into view, so a keyboard user was left focused on something they could not see (WCAG 2.2 focus not obscured, 2.4.11). Radix's focus trap moves focus with focus({ preventScroll: true }) when Tab wraps from the last stop to the first, and when a dialog opens, so a first stop below the fold took focus without scrolling to it. A Tab between two stops scrolls natively, which hid it: it showed only on the wrap and at opening, and most on the wide Dialog, where a short screen leaves the body's first stop below the fold. The system's overlays now scroll the stop into view for the length of a Tab press (never on a click, which would move the button from under the pointer), and a Dialog opens with focus on the first stop that shows. The same review found that a body with nothing to focus took a tab stop with no name, which a screen reader reads out as its whole content (a table's title twice, the heading then the caption): it is now a region named by the dialog's title.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "Dialog",
+     "name": "Tab and Shift Tab, from the opening focus and across the wrap from the last stop to the first, never leave focus below the fold or under the header or footer"
+    },
+    {
+     "kind": "check",
+     "component": "Sheet",
+     "name": "Tab across the wrap from the last stop to the first, and Shift Tab back, never leave focus below the fold or under the header or footer"
+    },
+    {
+     "kind": "check",
+     "component": "Dialog",
+     "name": "A wide dialog's body with nothing to focus takes a tab stop once it scrolls, so a keyboard can scroll it"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
   }
  ]
 }

@@ -30,6 +30,9 @@ const details = `<dl style="margin: 0; display: grid; grid-template-columns: max
 <dt style="color: var(--text-muted);">Reference</dt><dd style="margin: 0; color: var(--text-strong);">[INV-1042-MARCH]</dd>
 </dl>`
 
+// A record whose one action sits at the end of a long body, so the first stop Tab can reach is below the fold.
+const lateRecord = `${Array.from({ length: 30 }, (_, i) => `<p style="margin: 0 0 12px;">Line ${i + 1} of a long record, read before its one action.</p>`).join("")}<button type="button" style="font: inherit;">Open the full record</button>`
+
 export default {
   name: "Sheet",
   group: "Overlays",
@@ -50,7 +53,7 @@ export default {
   notes: {
     Behaviour: [
       "As Dialog: focus moves in and stays, Escape and the scrim close it, and focus returns to the row that opened it.",
-      "Focus lands on the title, so a screen reader hears the record's name first and no action is in hand as it opens (a record's footer may start with a destructive one). Tab moves on from there.",
+      "Focus lands on the title, so a screen reader hears the record's name first and no action is in hand as it opens (a record's footer may start with a destructive one). Tab moves on from there, and a stop below the fold, the one a wrap from the last stop lands on included, is scrolled into view.",
       "Escape closes only the top layer: a confirmation the sheet opened closes first, then the sheet.",
       "It slides in and closes at once: an exit animation would keep it live, and swallow an Escape meant for the layer beneath. Focus is back on the row the moment it closes. Drawn inline for a design, it has no live layer at all.",
       "It opens in a portal and copies the theme of the place it opened from.",
@@ -89,8 +92,14 @@ ${details}
 <x-import component-from-global-scope="NS.Dialog" open="{{confirmOpen}}" on-close="{{closeConfirm}}" width="{{w400}}" title="{{confirmTitle}}" description="It goes for good, with its payment history." footer="{{ui.confirmFooter}}"></x-import>`,
       vals: { w400: 400 },
     },
+    {
+      id: "late",
+      title: "A long record with its action at the end",
+      markup: `<x-import component-from-global-scope="NS.Button" icon="ArrowDown" on-click="{{openLate}}">Show the long invoice</x-import>
+<x-import component-from-global-scope="NS.Sheet" open="{{late}}" on-close="{{closeLate}}" title="[Invoice 1045]" footer="{{ui.lateFooter}}">${lateRecord}</x-import>`,
+    },
   ],
-  state: { sheet: null, confirm: false },
+  state: { sheet: null, confirm: false, late: false },
   logic: `ui: (() => {
     const A = ${ns};
     const h = React.createElement;
@@ -98,9 +107,13 @@ ${details}
     return {
       recordFooter: h(F, null, h(A.Button, null, "Send reminder"), h(A.Button, { variant: "primary" }, "Record payment")),
       liveFooter: h(F, null, h(A.Button, { variant: "danger", onClick: () => self.setState({ confirm: true }) }, "Delete invoice"), h(A.Button, { variant: "primary" }, "Record payment")),
+      lateFooter: h(A.Button, { variant: "primary", onClick: () => self.setState({ late: false }) }, "Done"),
       confirmFooter: h(F, null, h(A.Button, { onClick: () => self.setState({ confirm: false }) }, "Cancel"), h(A.Button, { variant: "danger-solid", onClick: () => self.setState({ confirm: false, sheet: null }) }, "Delete invoice")),
     };
   })(),
+  late: self.state.late,
+  openLate: () => self.setState({ late: true }),
+  closeLate: () => self.setState({ late: false }),
   sheetOpen: self.state.sheet !== null,
   sheetTitle: "[Invoice " + (self.state.sheet || "1042") + "]",
   confirmOpen: self.state.confirm,
@@ -229,6 +242,42 @@ ${details}
         expect(await body.evaluate((el) => el.scrollHeight > el.clientHeight), "the body scrolls")
         const foot = await sheet.locator("[data-slot=sheet-footer]").boundingBox()
         expect(foot.y + foot.height <= 440 - i + 1, "the footer is on screen")
+      },
+    },
+    {
+      name: "Tab across the wrap from the last stop to the first, and Shift Tab back, never leave focus below the fold or under the header or footer",
+      example: "late",
+      viewport: { width: 1280, height: 440 },
+      async run({ scope, page, expect }) {
+        await scope.getByRole("button", { name: "Show the long invoice" }).click()
+        const sheet = page.getByRole("dialog", { name: "[Invoice 1045]" })
+        await ready(sheet)
+        await settled(sheet)
+        // Inside the body's box when focus is in the body (the header and footer sit outside it), on the screen otherwise.
+        const stop = () => page.evaluate(async () => {
+          await new Promise((done) => requestAnimationFrame(done))
+          const el = document.activeElement
+          const body = document.querySelector("[role=dialog][data-state=open] [data-slot=sheet-body]")
+          const r = el.getBoundingClientRect()
+          const inBody = el !== body && body.contains(el)
+          const box = inBody ? body.getBoundingClientRect() : { top: 0, bottom: innerHeight }
+          return { name: el.getAttribute("aria-label") || el.textContent.trim().slice(0, 30), shows: r.top >= box.top - 0.5 && r.bottom <= box.bottom + 0.5, top: Math.round(r.top), bottom: Math.round(r.bottom), box: [Math.round(box.top), Math.round(box.bottom)], inBody }
+        })
+        const seen = new Set()
+        for (let i = 0; i < 4; i++) {
+          await page.keyboard.press("Tab")
+          const at = await stop()
+          seen.add(at.name)
+          // At the last stop, the reader scrolls the body back to its top with the wheel: the wrap that follows has to scroll down to the first stop again.
+          if (at.name === "Close") await page.evaluate(() => { document.querySelector("[role=dialog][data-state=open] [data-slot=sheet-body]").scrollTop = 0 })
+          expect(at.shows, `Tab ${i + 1}: "${at.name}" is fully in view (${JSON.stringify(at)})`)
+        }
+        expect(seen.has("Open the full record"), `Tab reached the action at the end of the body (reached: ${[...seen].join(", ")})`)
+        for (let i = 0; i < 4; i++) {
+          await page.keyboard.press("Shift+Tab")
+          const at = await stop()
+          expect(at.shows, `Shift Tab ${i + 1}: "${at.name}" is fully in view (${JSON.stringify(at)})`)
+        }
       },
     },
     {

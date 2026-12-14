@@ -36,8 +36,9 @@ focus back from the dialog library on its own: hand it the return target.
 
 **The main column:** the page header (breadcrumbs from two levels deep, the title, a one-line
 description, meta badges, actions on the right, tabs underneath), then panes and cards. The rail
-stays put; the main column scrolls; toolbars and table heads stick. Reading, settings and form pages
-cap at `content-max`; tables, boards and reports use the full width.
+stays put; the main column scrolls; toolbars and table heads stick. The page itself fills the content
+area with no max width. A reading block or a form inside it caps at `content-max`; tables, boards and
+reports use the full width.
 
 **Skip link first**, on every page, targeting `main`.
 

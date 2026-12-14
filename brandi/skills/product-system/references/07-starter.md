@@ -658,6 +658,26 @@ Each is a rule, then the cause that taught it. All of them come from the last bu
   focus check and the Dialog second-Escape check fail without it; they failed every round of one run
   before the cause was found.
 
+- **A table or a record opens in the wide Dialog.** A table in a 720px dialog was cut off on a 2300px screen, and a dialog
+  that grows with its content pushes its title, close button and CSV action off screen. `width={1440}` is up to 1440px, held
+  24px in from the screen, with the body scrolling between a fixed header and footer. A body with nothing to focus takes a tab
+  stop once it scrolls. Confirmations and short forms stay 400 or 520. The Dialog width and height checks fail without it.
+
+- **A dialog has no minimum width of its own.** A Dialog sits in a grid cell, so a long unbroken line in its body (a SQL
+  query in an open disclosure) set the cell's width: 583px on a 390px phone, and past the screen at any width on a wide
+  dialog. `min-w-0` on the panel lets the line scroll inside it. The width check fails without it.
+
+- **A scrolling dialog body shows its edges.** The wide Dialog's body scrolls between a fixed header and footer, and rows clipped
+  hard under the header read as a bug. It takes a 1px rule in the line colour above and below while it scrolls (`data-scrolls`),
+  and none when it fits. The focused row is never under the header or footer, because they sit outside the scroll.
+
+- **Tab scrolls to a stop below the fold.** Radix's focus trap focuses with `preventScroll` when Tab wraps from the last stop to the
+  first, and when a dialog opens, so a first stop below the fold took focus out of sight (2.4.11, focus not obscured). A Tab between
+  two stops scrolls natively, which hid it. `useTabScrollsIntoView` on the Dialog and Sheet scrolls the stop into view for the length
+  of a Tab press, never on a click, and the Dialog opens with focus on the first stop that shows. The Dialog and Sheet Tab checks
+  fail without it. A product's own overlay built on Radix needs the same. A body that takes a tab stop of its own is a region named by
+  the dialog's title: unnamed, it is read out as its whole content.
+
 ### In the brand assets
 
 - **Set an SVG's colour on its parent.** Forced colours leave an SVG's own colours alone. The

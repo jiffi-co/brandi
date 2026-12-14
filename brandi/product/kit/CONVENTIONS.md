@@ -62,6 +62,9 @@ this file wins.
   `@max-[640px]:` style variants (`@max-[N]` is narrower than N and `@min-[N]` is N or wider, so pair them on the
   same number; `@max-[639px]` beside `@min-[640px]` leaves a container between them matching neither).
   Never `sm:` or `lg:` for a component's layout.
+- **Page width.** A console page fills the content area: no page-level `max-w-*`. Prose keeps `max-w-measure`, and a form or
+  settings column holds its own width inside the full-width page. A cap hides itself at 1440, where the content area is
+  about 1200px, so check a page at 1920 and 2304 too. A table or a record's detail opens in `Dialog` at `width={1440}`.
 - **Screen readers.** Real elements (`button`, `a href`, `input` with `label`). Status never rides on
   colour alone: a word or an icon too. Live regions are polite and speak on change only.
   `role="alert"` only for something that went wrong while the person was there.
