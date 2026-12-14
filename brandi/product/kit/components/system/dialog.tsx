@@ -192,7 +192,7 @@ export const Dialog = React.forwardRef<HTMLDivElement, DialogProps>(function Dia
         <div
           ref={setBody}
           data-slot="dialog-body"
-          className={cn("mt-4 type-body text-text", capped && "@min-[640px]:-mx-2 @min-[640px]:min-h-0 @min-[640px]:flex-1 @min-[640px]:overflow-y-auto @min-[640px]:px-2 focus-visible:outline-offset-[-2px]")}
+          className={cn("mt-4 type-body text-text", capped && "@min-[640px]:relative @min-[640px]:-mx-2 @min-[640px]:min-h-0 @min-[640px]:flex-1 @min-[640px]:overflow-y-auto @min-[640px]:px-2 focus-visible:outline-offset-[-2px]")}
         >
           {children}
         </div>

@@ -105,7 +105,7 @@ export default {
       id: "wide-live",
       title: "Open a wide one",
       markup: `<x-import component-from-global-scope="NS.Button" id="dialog-rows-button" icon="Table2" on-click="{{openWide}}">Show the rows</x-import>
-<x-import component-from-global-scope="NS.Dialog" open="{{wide}}" on-close="{{closeWide}}" width="{{w1440}}" title="Invoices for [Northside Dental]" description="Every invoice behind the 12 March total." footer="{{ui.wideFooter}}"><div style="display: grid; gap: 12px;">${tableRows(40)}</div></x-import>
+<x-import component-from-global-scope="NS.Dialog" open="{{wide}}" on-close="{{closeWide}}" width="{{w1440}}" title="Invoices for [Northside Dental]" description="Every invoice behind the 12 March total." footer="{{ui.wideFooter}}"><div style="display: grid; gap: 12px;">${tableRows(40)}</div><span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);">End of the rows</span></x-import>
 <x-import component-from-global-scope="NS.Button" icon="Pencil" on-click="{{openTall}}">Show the long note</x-import>
 <x-import component-from-global-scope="NS.Dialog" open="{{tall}}" on-close="{{closeTall}}" width="{{w1440}}" title="A record with a long note" footer="{{ui.tallFooter}}"><div style="display: grid; gap: 12px;">${longRecord}</div></x-import>`,
       vals: { w1440: 1440 },
@@ -403,6 +403,8 @@ export default {
         const after = await marks()
         expect(after.every((m, i) => Math.abs(m.y - before[i].y) < 1), "the title, close button and CSV button have not moved")
         expect(after.every((m) => m.y >= 0 && m.y + m.height <= 700), "all three are on screen with the body scrolled to its end")
+        const spill = await dialog.evaluate((el) => { const overlay = el.closest("[data-slot=dialog-overlay]"); return overlay.scrollHeight - overlay.clientHeight })
+        expect(spill <= 1, `the screen does not scroll behind the dialog, so a hidden or absolutely placed part of the body cannot carry the title off it (${spill}px of scroll)`)
         const last = await body.evaluate((el) => { const kids = el.firstElementChild.lastElementChild.getBoundingClientRect(); const own = el.getBoundingClientRect(); return kids.bottom <= own.bottom + 1 })
         expect(last, "the last row can be scrolled into view")
       },
