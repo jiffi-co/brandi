@@ -1156,7 +1156,8 @@ last: if the action can be undone, do it and offer Undo instead.
 - **Layout.** On phones it rises from the bottom, with full-width buttons. At 1440 it is up to 1440px
   wide, never wider than the screen less 24px each side and never taller than the screen less 24px
   top and bottom: the title, close button and footer (a CSV action, say) stay on screen while the
-  body scrolls between them, ruled off above and below while it does.
+  body scrolls between them, ruled off above and below while it does. Tab never leaves focus below the fold or
+  under them: the stop is scrolled into view, across the wrap from the last stop to the first too, and it opens on a stop that shows.
 - **Rules.** A confirmation is a question with the thing and the count ("Delete 3 draft
   invoices?"). The primary repeats the verb with the count ("Delete 3 invoices"). Destructive
   confirms use `danger-solid`. A change to a customer's account shows the before and after, and says

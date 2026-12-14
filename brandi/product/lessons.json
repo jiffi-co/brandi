@@ -3972,6 +3972,32 @@
     "file": "skills/product-system/references/07-starter.md",
     "heading": "5. Pitfalls"
    }
+  },
+  {
+   "id": "L213",
+   "broke": "Tab onto a control below the fold of a Dialog or Sheet did not scroll it into view, so a keyboard user was left focused on something they could not see (WCAG 2.2 focus not obscured, 2.4.11). Radix's focus trap moves focus with focus({ preventScroll: true }) when Tab wraps from the last stop to the first, and when a dialog opens, so a first stop below the fold took focus without scrolling to it. A Tab between two stops scrolls natively, which hid it: it showed only on the wrap and at opening, and most on the wide Dialog, where a short screen leaves the body's first stop below the fold. The system's overlays now scroll the stop into view for the length of a Tab press (never on a click, which would move the button from under the pointer), and a Dialog opens with focus on the first stop that shows. The same review found that a body with nothing to focus took a tab stop with no name, which a screen reader reads out as its whole content (a table's title twice, the heading then the caption): it is now a region named by the dialog's title.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "Dialog",
+     "name": "Tab and Shift Tab, from the opening focus and across the wrap from the last stop to the first, never leave focus below the fold or under the header or footer"
+    },
+    {
+     "kind": "check",
+     "component": "Sheet",
+     "name": "Tab across the wrap from the last stop to the first, and Shift Tab back, never leave focus below the fold or under the header or footer"
+    },
+    {
+     "kind": "check",
+     "component": "Dialog",
+     "name": "A wide dialog's body with nothing to focus takes a tab stop once it scrolls, so a keyboard can scroll it"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
   }
  ]
 }

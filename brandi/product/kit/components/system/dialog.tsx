@@ -120,6 +120,32 @@ export function useOverlayOpener(open: boolean, returnFocus?: React.RefObject<HT
   return { restoreFocus, themeProps, contentRef }
 }
 
+/**
+ * Radix moves focus with `focus({ preventScroll: true })` when Tab wraps from the last stop to the first, and when it
+ * opens, so a stop below the fold takes focus without scrolling to it and a keyboard user is left on something they cannot
+ * see (WCAG 2.2 focus not obscured, 2.4.11). Only the wrap and the opening do it: a Tab between two stops scrolls natively.
+ * This scrolls the stop into view, the least that shows all of it, in every scroller it sits in, for the length of a Tab
+ * press. A click that focuses a button never scrolls, which would move the button from under the pointer. Spread the props
+ * on the overlay's content. Shared by Dialog and Sheet.
+ */
+export function useTabScrollsIntoView() {
+  const tabbing = React.useRef(false)
+  return {
+    onKeyDownCapture: (event: React.KeyboardEvent) => {
+      if (event.key === "Tab") tabbing.current = true
+    },
+    onKeyUp: (event: React.KeyboardEvent) => {
+      if (event.key === "Tab") tabbing.current = false
+    },
+    onPointerDownCapture: () => {
+      tabbing.current = false
+    },
+    onFocus: (event: React.FocusEvent) => {
+      if (tabbing.current && event.target instanceof HTMLElement) event.target.scrollIntoView({ block: "nearest", inline: "nearest" })
+    },
+  }
+}
+
 export interface DialogProps {
   /** Shows it. The page owns the state and closes it in `onClose`. */
   open?: boolean
@@ -152,9 +178,30 @@ export interface DialogProps {
 const TABBABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])'
 
 /**
+ * Where Radix would put focus as a dialog opens: the first stop that is not a link. It does so without scrolling, so
+ * when that stop is below the fold (a long body that ends in its one button) focus opens out of sight. This takes the
+ * first stop that shows instead, or the dialog itself when none does, and leaves Radix's choice alone when it shows.
+ */
+function openFocusInView(event: Event) {
+  const scope = (event.currentTarget ?? event.target) as HTMLElement | null
+  if (!scope?.querySelector) return
+  const body = scope.querySelector<HTMLElement>("[data-slot=dialog-body]")
+  const shows = (el: HTMLElement) => {
+    if (el.getClientRects().length === 0) return false
+    const r = el.getBoundingClientRect()
+    const box = body?.contains(el) && body.scrollHeight > body.clientHeight + 1 ? body.getBoundingClientRect() : { top: 0, bottom: window.innerHeight }
+    return r.top >= box.top - 1 && r.bottom <= box.bottom + 1
+  }
+  const stops = [...scope.querySelectorAll<HTMLElement>(TABBABLE)].filter((el) => !el.matches("a[href]") && el.getClientRects().length > 0)
+  if (stops.length === 0 || shows(stops[0])) return
+  event.preventDefault()
+  ;(stops.find(shows) ?? scope).focus({ preventScroll: true })
+}
+
+/**
  * A wide dialog's body scrolls inside the dialog: it takes a rule above and below while it does (data-scrolls), so the
  * edge of the scroll is seen, and a body with nothing in it to focus takes a tab stop of its own, or a keyboard cannot
- * reach the rest of it. Taken and given back as the body's size changes.
+ * reach the rest of it, named by the dialog's title. Taken and given back as the body's size changes.
  */
 function useScrollStop(body: HTMLElement | null, on: boolean) {
   React.useEffect(() => {
@@ -163,8 +210,18 @@ function useScrollStop(body: HTMLElement | null, on: boolean) {
       const scrolls = body.scrollHeight > body.clientHeight + 1
       if (scrolls) body.setAttribute("data-scrolls", "")
       else body.removeAttribute("data-scrolls")
-      if (scrolls && !body.querySelector(TABBABLE)) body.setAttribute("tabindex", "0")
-      else body.removeAttribute("tabindex")
+      // A stop with no name is read out as its whole content, which for a table is its title twice (the heading, then the
+      // caption), so it is a region named by the dialog's title.
+      const title = body.closest('[role="dialog"]')?.getAttribute("aria-labelledby")
+      if (scrolls && !body.querySelector(TABBABLE)) {
+        body.setAttribute("tabindex", "0")
+        body.setAttribute("role", "region")
+        if (title) body.setAttribute("aria-labelledby", title)
+      } else {
+        body.removeAttribute("tabindex")
+        body.removeAttribute("role")
+        body.removeAttribute("aria-labelledby")
+      }
     }
     sync()
     const observer = new ResizeObserver(sync)
@@ -188,6 +245,7 @@ export const Dialog = React.forwardRef<HTMLDivElement, DialogProps>(function Dia
   const capped = wide && !inline
   const [body, setBody] = React.useState<HTMLElement | null>(null)
   useScrollStop(body, capped)
+  const tabScroll = useTabScrollsIntoView()
 
   const rest = (
     <>
@@ -248,6 +306,8 @@ export const Dialog = React.forwardRef<HTMLDivElement, DialogProps>(function Dia
         className={cn("min-w-0", WIDTH[width], capped && "@min-[640px]:max-h-[calc(100dvh-var(--space-12))]", className)}
         overlayProps={themeProps}
         onCloseAutoFocus={restoreFocus}
+        onOpenAutoFocus={openFocusInView}
+        {...tabScroll}
         onPointerDownOutside={scrimClose ? undefined : (event) => event.preventDefault()}
       >
         <DialogHeader className="pr-10">

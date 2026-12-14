@@ -671,6 +671,13 @@ Each is a rule, then the cause that taught it. All of them come from the last bu
   hard under the header read as a bug. It takes a 1px rule in the line colour above and below while it scrolls (`data-scrolls`),
   and none when it fits. The focused row is never under the header or footer, because they sit outside the scroll.
 
+- **Tab scrolls to a stop below the fold.** Radix's focus trap focuses with `preventScroll` when Tab wraps from the last stop to the
+  first, and when a dialog opens, so a first stop below the fold took focus out of sight (2.4.11, focus not obscured). A Tab between
+  two stops scrolls natively, which hid it. `useTabScrollsIntoView` on the Dialog and Sheet scrolls the stop into view for the length
+  of a Tab press, never on a click, and the Dialog opens with focus on the first stop that shows. The Dialog and Sheet Tab checks
+  fail without it. A product's own overlay built on Radix needs the same. A body that takes a tab stop of its own is a region named by
+  the dialog's title: unnamed, it is read out as its whole content.
+
 ### In the brand assets
 
 - **Set an SVG's colour on its parent.** Forced colours leave an SVG's own colours alone. The
