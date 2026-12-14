@@ -3951,6 +3951,27 @@
     "file": "skills/product-system/references/07-starter.md",
     "heading": "5. Pitfalls"
    }
+  },
+  {
+   "id": "L212",
+   "broke": "A wide dialog's scrolling body clipped its rows hard under the header with nothing to say it scrolled. The body now takes a rule above and below it (the system's line colour) while it scrolls, and none when it fits. A check also holds that tabbing down a long body never leaves the focused row under the header or footer (WCAG 2.2 focus not obscured), which the layout already guaranteed because the header and footer sit outside the scroll.",
+   "trait": null,
+   "guards": [
+    {
+     "kind": "check",
+     "component": "Dialog",
+     "name": "A wide dialog's body is ruled off from the header and footer while it scrolls, and not when it does not"
+    },
+    {
+     "kind": "check",
+     "component": "Dialog",
+     "name": "Tabbing down a long wide dialog never leaves the focused row under the header or footer"
+    }
+   ],
+   "teaches": {
+    "file": "skills/product-system/references/07-starter.md",
+    "heading": "5. Pitfalls"
+   }
   }
  ]
 }

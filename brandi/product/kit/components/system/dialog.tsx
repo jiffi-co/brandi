@@ -152,15 +152,18 @@ export interface DialogProps {
 const TABBABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])'
 
 /**
- * A wide dialog's body scrolls inside the dialog, so a body with nothing in it to focus needs a tab stop of its
- * own once it scrolls, or a keyboard cannot reach the rest of it. Taken and given back as the body's size changes.
+ * A wide dialog's body scrolls inside the dialog: it takes a rule above and below while it does (data-scrolls), so the
+ * edge of the scroll is seen, and a body with nothing in it to focus takes a tab stop of its own, or a keyboard cannot
+ * reach the rest of it. Taken and given back as the body's size changes.
  */
 function useScrollStop(body: HTMLElement | null, on: boolean) {
   React.useEffect(() => {
     if (!on || !body) return
     const sync = () => {
-      const scrolls = body.scrollHeight > body.clientHeight + 1 && !body.querySelector(TABBABLE)
-      if (scrolls) body.setAttribute("tabindex", "0")
+      const scrolls = body.scrollHeight > body.clientHeight + 1
+      if (scrolls) body.setAttribute("data-scrolls", "")
+      else body.removeAttribute("data-scrolls")
+      if (scrolls && !body.querySelector(TABBABLE)) body.setAttribute("tabindex", "0")
       else body.removeAttribute("tabindex")
     }
     sync()
@@ -192,7 +195,7 @@ export const Dialog = React.forwardRef<HTMLDivElement, DialogProps>(function Dia
         <div
           ref={setBody}
           data-slot="dialog-body"
-          className={cn("mt-4 type-body text-text", capped && "@min-[640px]:relative @min-[640px]:-mx-2 @min-[640px]:min-h-0 @min-[640px]:flex-1 @min-[640px]:overflow-y-auto @min-[640px]:px-2 focus-visible:outline-offset-[-2px]")}
+          className={cn("mt-4 type-body text-text", capped && "@min-[640px]:relative @min-[640px]:border-y @min-[640px]:border-transparent @min-[640px]:data-[scrolls]:border-line @min-[640px]:-mx-2 @min-[640px]:min-h-0 @min-[640px]:flex-1 @min-[640px]:overflow-y-auto @min-[640px]:px-2 focus-visible:outline-offset-[-2px]")}
         >
           {children}
         </div>

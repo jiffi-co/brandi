@@ -23,7 +23,7 @@ const luminance = (rgb) => {
 }
 
 // A table's worth of rows and a long record, as plain markup, for the wide dialog's examples.
-const tableRows = (count) => Array.from({ length: count }, (_, i) => `<div style="display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px;"><span>Invoice ${1000 + i}</span><span>Paid</span><span>[Northside Dental]</span><span>$${400 + i * 7}.00</span><span>12 Mar 2026</span><span>Card</span></div>`).join("")
+const tableRows = (count) => Array.from({ length: count }, (_, i) => `<div style="display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px;"><span>Invoice ${1000 + i}</span><span>Paid</span><span>[Northside Dental]</span><span>$${400 + i * 7}.00</span><span>12 Mar 2026</span><button type="button" style="justify-self: start; font: inherit;">Open ${1000 + i}</button></div>`).join("")
 const longRecord = Array.from({ length: 40 }, (_, i) => `<p style="margin: 0;">Note ${i + 1}, a line of the record that scrolls inside the body.</p>`).join("")
 
 export default {
@@ -56,7 +56,7 @@ export default {
     Layout: [
       "Centred over the scrim on a wide screen. Under 640px of screen it rises from the bottom, full width, with its buttons stacked full width in reading order and clear of the phone's safe area.",
       "Drawn in place, it measures its container instead, so a phone-width board shows the phone form.",
-      "At 1440 it is up to 1440px wide and never wider than the screen less 24px each side, and no taller than the screen less 24px top and bottom. The title, the close button and the footer stay on screen while the body scrolls between them, and a body with nothing to focus takes a tab stop once it scrolls, so the keyboard can reach the rest. Under 640px it is the same sheet from the bottom as the others.",
+      "At 1440 it is up to 1440px wide and never wider than the screen less 24px each side, and no taller than the screen less 24px top and bottom. The title, the close button and the footer stay on screen while the body scrolls between them, and the body takes a rule above and below it while it scrolls, so the edge of the scroll is seen, and a body with nothing to focus takes a tab stop once it scrolls, so the keyboard can reach the rest. Under 640px it is the same sheet from the bottom as the others.",
       "No dialog is wider than the screen: a long line in its body (a query in an open disclosure, say) scrolls inside the dialog instead of widening it.",
     ],
     Copy: [
@@ -409,6 +409,56 @@ export default {
         expect(spill <= 1, `the screen does not scroll behind the dialog, so a hidden or absolutely placed part of the body cannot carry the title off it (${spill}px of scroll)`)
         const last = await body.evaluate((el) => { const kids = el.firstElementChild.lastElementChild.getBoundingClientRect(); const own = el.getBoundingClientRect(); return kids.bottom <= own.bottom + 1 })
         expect(last, "the last row can be scrolled into view")
+      },
+    },
+    {
+      name: "A wide dialog's body is ruled off from the header and footer while it scrolls, and not when it does not",
+      example: "wide-live",
+      viewport: { width: 1440, height: 700 },
+      async run({ page, scope, expect }) {
+        await scope.getByRole("button", { name: "Show the rows" }).click()
+        const dialog = page.getByRole("dialog", { name: "Invoices for [Northside Dental]" })
+        await ready(dialog)
+        await settled(dialog)
+        const body = dialog.locator("[data-slot=dialog-body]")
+        const rules = () => body.evaluate((el) => { const c = getComputedStyle(el); return { top: c.borderTopWidth, bottom: c.borderBottomWidth, topColour: c.borderTopColor, bottomColour: c.borderBottomColor } })
+        const clear = "rgba(0, 0, 0, 0)"
+        const on = await rules()
+        expect(on.top === "1px" && on.bottom === "1px" && on.topColour !== clear && on.bottomColour !== clear, `a body that scrolls has a rule above and below it (${JSON.stringify(on)})`)
+        await page.setViewportSize({ width: 1440, height: 2400 })
+        await page.waitForFunction(() => getComputedStyle(document.querySelector("[role=dialog][data-state=open] [data-slot=dialog-body]")).borderTopColor === "rgba(0, 0, 0, 0)")
+        const off = await rules()
+        expect(off.topColour === clear && off.bottomColour === clear, `a body that fits has none (${JSON.stringify(off)})`)
+      },
+    },
+    {
+      name: "Tabbing down a long wide dialog never leaves the focused row under the header or footer",
+      example: "wide-live",
+      viewport: { width: 1440, height: 600 },
+      async run({ page, scope, expect }) {
+        await scope.getByRole("button", { name: "Show the rows" }).click()
+        const dialog = page.getByRole("dialog", { name: "Invoices for [Northside Dental]" })
+        await ready(dialog)
+        await settled(dialog)
+        const header = dialog.getByRole("heading", { level: 2 })
+        const footer = dialog.getByRole("button", { name: "Download CSV" })
+        let reached = false
+        for (let i = 0; i < 70 && !reached; i++) {
+          await page.keyboard.press("Tab")
+          const hit = await page.evaluate(() => {
+            const el = document.activeElement
+            if (!el || !el.closest("[data-slot=dialog-body]")) return null
+            const r = el.getBoundingClientRect()
+            return { text: el.textContent, top: r.top, bottom: r.bottom }
+          })
+          if (!hit) continue
+          const head = await header.boundingBox()
+          const foot = await footer.boundingBox()
+          expect(hit.top >= head.y + head.height - 1, `the focused "${hit.text}" is not under the header (top ${hit.top}, header bottom ${head.y + head.height})`)
+          expect(hit.bottom <= foot.y + 1, `the focused "${hit.text}" is not under the footer (bottom ${hit.bottom}, footer top ${foot.y})`)
+          reached = hit.text === "Open 1039"
+        }
+        expect(reached, "Tab reached the last row")
       },
     },
     {

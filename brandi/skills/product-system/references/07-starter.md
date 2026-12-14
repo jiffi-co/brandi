@@ -667,6 +667,10 @@ Each is a rule, then the cause that taught it. All of them come from the last bu
   query in an open disclosure) set the cell's width: 583px on a 390px phone, and past the screen at any width on a wide
   dialog. `min-w-0` on the panel lets the line scroll inside it. The width check fails without it.
 
+- **A scrolling dialog body shows its edges.** The wide Dialog's body scrolls between a fixed header and footer, and rows clipped
+  hard under the header read as a bug. It takes a 1px rule in the line colour above and below while it scrolls (`data-scrolls`),
+  and none when it fits. The focused row is never under the header or footer, because they sit outside the scroll.
+
 ### In the brand assets
 
 - **Set an SVG's colour on its parent.** Forced colours leave an SVG's own colours alone. The
