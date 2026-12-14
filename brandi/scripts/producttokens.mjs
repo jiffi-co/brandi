@@ -1261,7 +1261,7 @@ export function buildProductTokens(system, { name = 'Product system', brandColou
         ['icon-sm', '14px', 'Chips and meta lines.'],
         ['icon-md', '16px', 'Buttons, inputs, menus and tables.'],
         ['icon-lg', '20px', 'Empty states and the rail.'],
-        ['content-max', '1200px', 'Reading and settings pages cap here. Tables and boards go full width.'],
+        ['content-max', '1200px', 'Caps a reading block or a form inside a page, never the page itself: console pages fill the content area.'],
         ['measure', '30em', 'Prose cap, about 70 characters. Never cap prose in ch. Check it against the real face with the detector\'s line-length rule.'],
         ['focus-width', '2px', 'The focus outline.'],
         ['focus-offset', '2px', 'The gap between a control and its focus outline.'],

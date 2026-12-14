@@ -297,7 +297,7 @@ ${fam.label ? fontLine('label', '--font-brand-label', fam.label, 'ui-sans-serif,
 
   /* max-w-measure caps prose at about 70 characters. Not max-w-prose: a ch is the width of a zero. */
   --container-measure: var(--measure);
-  /* max-w-content: reading and settings pages cap here (content-max) */
+  /* max-w-content: caps a reading block or a form inside a page, never the page itself (content-max) */
   --container-content: var(--content-max);
 
   --ease-standard: var(--ease-standard);
